@@ -11,7 +11,9 @@ docker compose up -d --build --wait
 docker compose ps
 ```
 
-[ローカルの W&B](http://localhost:13222/wb/) を開く。ホストの `127.0.0.1:13222` からコンテナの `13222` に転送する。停止は同じディレクトリで `docker compose down`。
+[ローカルの W&B](http://localhost:13222/wb/) を開く。ホストの `127.0.0.1:13222` からコンテナの `13222` に転送する。
+
+`restart: unless-stopped` により、サーバープロセスが異常終了したときや Docker が再起動したときにコンテナも自動で再起動する。`docker compose stop` で手動停止すると、Docker が再起動しても停止したままになる。再開には `docker compose start`、停止してコンテナを削除するには `docker compose down` を使う。
 
 コンテナは非 root、読み取り専用で動く。既存の Node.js サーバーを local モードで使い、ヘルスチェックは `/wb/` の応答と「運航使用不可」の文言を確認する。これは計算や運航の妥当性の確認ではない。イメージには機体表を含むため、レジストリへの公開は行わない。ソースの変更は再ビルドで反映する。
 
