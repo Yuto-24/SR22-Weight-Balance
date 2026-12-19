@@ -1,0 +1,9 @@
+*
+!server.cjs
+!web/
+web/*
+!web/index.html
+!web/style.css
+!web/balance.js
+!web/aircraft.js
+!web/app.js

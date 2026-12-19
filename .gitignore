@@ -11,3 +11,6 @@
 !tests/verify_excel.py
 !web/aircraft.js
 !server.cjs
+!Dockerfile
+!.dockerignore
+!compose.yaml
