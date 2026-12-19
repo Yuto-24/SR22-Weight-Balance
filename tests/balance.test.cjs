@@ -102,3 +102,18 @@ test("no extrapolation or unqualified zero-fuel weight", () => {
   assert.deepEqual(point(3400, 144, 0, "zero").issues, []);
   assert.match(point(3400.01, 144, 0, "zero").issues[0], /3,400/);
 });
+
+test("aircraft reference contains only paired, unique Excel entries", () => {
+  const aircraft = require("../web/aircraft.js");
+  assert.equal(aircraft.length, 17);
+  assert.equal(new Set(aircraft.map((row) => row.code)).size, 17);
+  for (const row of aircraft) {
+    assert.deepEqual(Object.keys(row).sort(), ["code", "empty", "index"]);
+    assert.match(row.code, /^\d{2}[A-Z]{2}$/);
+    assert.ok(Number.isFinite(row.empty) && row.empty > 0);
+    assert.ok(Number.isFinite(row.index) && row.index > 0);
+    const { rows } = run(row);
+    assert.equal(rows[3].weight, row.empty + 350);
+    assert.ok(Math.abs(rows[3].index - (row.index + 53.45)) < 1e-9);
+  }
+});

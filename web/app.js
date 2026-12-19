@@ -1,6 +1,26 @@
 "use strict";
 const $ = (s) => document.querySelector(s);
 const form = $("form");
+const selector = form.elements.aircraft;
+for (const row of aircraft) {
+  selector.add(new Option(row.code + "（Excel・未確認）", row.code));
+}
+let manual = null;
+function syncAircraft() {
+  const { empty, index } = form.elements;
+  const row = aircraft.find((item) => item.code === selector.value);
+  if (row) {
+    manual ??= { empty: empty.value, index: index.value };
+    empty.value = row.empty;
+    index.value = row.index;
+  } else if (manual) {
+    empty.value = manual.empty;
+    index.value = manual.index;
+    manual = null;
+  }
+  empty.readOnly = index.readOnly = !!row;
+  $("#source").hidden = !row;
+}
 const colors = ["#6248ae", "#006cb2", "#cd5217", "#007564"];
 const sample = {
   empty: 2400,
@@ -83,6 +103,7 @@ function display() {
     .join("");
 }
 function update() {
+  syncAircraft();
   const data = Object.fromEntries(new FormData(form));
   const auto = data.bagMode === "sheet";
   const fields = form.elements;
@@ -122,6 +143,9 @@ function update() {
     : result
       ? "参考値"
       : "入力待ち";
+  if (selector.value)
+    $("#mode").textContent =
+      selector.value + (example ? "・架空例を含む" : "・未確認");
   display();
 }
 function showResults() {
@@ -142,6 +166,7 @@ function replace(useExample) {
     )
   )
     return;
+  manual = null;
   form.reset();
   example = useExample;
   if (example)

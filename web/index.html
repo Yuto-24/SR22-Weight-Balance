@@ -10,6 +10,7 @@
     <title>SR22 G6 | 重量・重心計算</title>
     <link rel="stylesheet" href="style.css" />
     <script defer src="balance.js"></script>
+    <script defer src="aircraft.js"></script>
     <script defer src="app.js"></script>
   </head>
   <body>
@@ -44,9 +45,18 @@
         <form autocomplete="off" novalidate>
           <section>
             <h2><small>01</small>機体</h2>
+            <label
+              >機体コード
+              <select name="aircraft">
+                <option value="">手入力</option>
+              </select>
+            </label>
+            <p id="source" class="warning" hidden>
+              宮崎版 Excel の参考値です。署名済み記録との照合は未実施です。
+            </p>
             <p>
-              同じ機体の最新の重量重心記録から転記します。モーメントは lb·in を
-              1,000 で割った値です。
+              手入力では同じ機体の最新の重量重心記録から転記します。モーメントは
+              lb·in を 1,000 で割った値です。
             </p>
             <div class="pair">
               <label

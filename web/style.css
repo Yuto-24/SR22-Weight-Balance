@@ -323,3 +323,6 @@ td button {
 td:not(:first-child) {
   overflow-wrap: anywhere;
 }
+input:read-only {
+  background: #edf2f6;
+}
