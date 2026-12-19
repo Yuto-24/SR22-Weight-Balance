@@ -1,0 +1,12 @@
+*
+!.gitignore
+!README.md
+!web/
+!web/index.html
+!web/style.css
+!web/app.js
+!web/balance.js
+!tests/
+!tests/*.test.cjs
+!tests/verify_excel.py
+!web/aircraft.js
