@@ -117,3 +117,14 @@ test("aircraft reference contains only paired, unique Excel entries", () => {
     assert.ok(Math.abs(rows[3].index - (row.index + 53.45)) < 1e-9);
   }
 });
+
+test("balance view separates front and rear occupants from truncated baggage", () => {
+  const result = run({ seat2: 90, seat3: 110.5, bag: 49.9 });
+  assert.equal(result.front, 300);
+  assert.equal(result.rear, 200.5);
+  assert.equal(result.bag, 49);
+  assert.equal(
+    result.rows[3].weight,
+    input.empty + result.front + result.rear + result.bag,
+  );
+});

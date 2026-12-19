@@ -39,6 +39,66 @@ let selected = "takeoff";
 let example = false;
 let result;
 
+const views = new Map([
+  ["", "重心包絡線"],
+  ["balance", "重量分布と重心"],
+  ["takeoff", "離陸時の重量・重心"],
+  ["landing", "着陸時の重量・重心"],
+]);
+let view = "";
+function switchView(next, push = false) {
+  view = views.has(next) ? next : "";
+  if (push && location.protocol !== "file:") {
+    history.pushState(
+      null,
+      "",
+      location.pathname + (view ? "?view=" + view : ""),
+    );
+  }
+  for (const tab of document.querySelectorAll("[data-view]")) {
+    tab.setAttribute("aria-pressed", String(tab.dataset.view === view));
+  }
+  $(".layout").classList.toggle("viewing", !!view);
+  $("#heading").textContent = views.get(view);
+  selected = view === "landing" ? "landing" : "takeoff";
+  display();
+}
+function readView() {
+  switchView(new URLSearchParams(location.search).get("view"));
+}
+function showDetail(rows) {
+  $("#detail").hidden = !view;
+  if (!view) return;
+  const row = rows.find((item) => item.phase === view);
+  let metrics, note;
+  if (view === "balance") {
+    metrics = [
+      ["前席 lb", result?.front],
+      ["後席 lb", result?.rear],
+      ["荷物 lb", result?.bag],
+    ];
+    note = "前席・後席は左右の合計です。荷物は計算に使う整数値です。";
+  } else {
+    metrics = [
+      ["重量 lb", row?.weight],
+      ["指数", row?.index, 3],
+      ["CG in", row?.cg, 2],
+    ];
+    const name = Balance.phases[view];
+    const change =
+      view === "takeoff"
+        ? "ランプから地上消費分を控除"
+        : "離陸から飛行消費分を控除";
+    note = change + "します。" + name + "距離・逆滑走路の性能は未計算です。";
+  }
+  $("#detail dl").innerHTML = metrics
+    .map(
+      ([label, value, digits = 1]) =>
+        `<div><dt>${label}</dt><dd>${value == null ? "—" : format(value, digits)}</dd></div>`,
+    )
+    .join("");
+  $("#phaseNote").textContent = note;
+}
 function draw(rows) {
   const svg = $("#chart");
   const width = Math.max(295, Math.round(svg.getBoundingClientRect().width));
@@ -89,6 +149,7 @@ function format(value, digits) {
 }
 function display() {
   const rows = result?.rows ?? [];
+  showDetail(rows);
   draw(rows);
   $("tbody").innerHTML = Object.entries(Balance.phases)
     .map(([key, name], i) => {
@@ -173,7 +234,10 @@ function replace(useExample) {
     for (const [key, v] of Object.entries(sample)) form.elements[key].value = v;
   update();
   if (example) showResults();
-  else form.elements.empty.focus();
+  else {
+    if (view) switchView("", true);
+    form.elements.empty.focus();
+  }
 }
 form.addEventListener("input", update);
 form.addEventListener("submit", (e) => {
@@ -190,5 +254,15 @@ $("tbody").onclick = (e) => {
   display();
   $('button[data-phase="' + selected + '"]').focus({ preventScroll: true });
 };
+$("nav").onclick = (event) => {
+  const tab = event.target.closest("[data-view]");
+  if (tab && tab.dataset.view !== view) switchView(tab.dataset.view, true);
+};
+$("#edit").onclick = () => {
+  switchView("", true);
+  selector.focus();
+};
+window.addEventListener("popstate", readView);
+readView();
 window.addEventListener("resize", () => draw(result?.rows ?? []));
 update();

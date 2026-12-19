@@ -41,6 +41,12 @@
         </div>
       </div>
       <noscript>計算には JavaScript が必要です。</noscript>
+      <nav aria-label="出発前の確認">
+        <button data-view="">入力・総合</button>
+        <button data-view="balance">重量・重心</button>
+        <button data-view="takeoff">離陸</button>
+        <button data-view="landing">着陸</button>
+      </nav>
       <div class="layout">
         <form autocomplete="off" novalidate>
           <section>
@@ -130,9 +136,16 @@
           </section>
         </form>
         <article id="result" tabindex="-1">
-          <h2>重心包絡線 <em id="mode">入力待ち</em></h2>
+          <h2>
+            <span id="heading">重心包絡線</span> <em id="mode">入力待ち</em>
+          </h2>
           <p class="warning">運航使用不可・機体別記録未確認</p>
           <p id="message" role="status"></p>
+          <div id="detail" hidden>
+            <dl></dl>
+            <p id="phaseNote"></p>
+            <button id="edit">入力に戻る</button>
+          </div>
           <svg
             id="chart"
             role="img"

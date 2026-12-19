@@ -10,3 +10,4 @@
 !tests/*.test.cjs
 !tests/verify_excel.py
 !web/aircraft.js
+!server.cjs
