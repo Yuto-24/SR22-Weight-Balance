@@ -66,7 +66,7 @@ function createServer(environment = "local") {
 if (require.main === module) {
   createServer(process.argv[2]).listen(
     Number(process.env.PORT || 13222),
-    "127.0.0.1",
+    process.argv[3] === "--container" ? "0.0.0.0" : "127.0.0.1",
   );
 }
 module.exports = { createServer };
