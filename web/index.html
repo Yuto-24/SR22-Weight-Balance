@@ -1,190 +1,31 @@
 <!doctype html>
 <html lang="ja">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta
-      http-equiv="Content-Security-Policy"
-      content="default-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'none'; form-action 'none'; object-src 'none'; base-uri 'none'"
-    />
-    <title>SR22 G6 | 重量・重心計算</title>
-    <link rel="stylesheet" href="style.css" />
-    <script defer src="balance.js"></script>
-    <script defer src="aircraft.js"></script>
-    <script defer src="app.js"></script>
-  </head>
-  <body>
-    <header>
-      <div class="wrap">
-        <svg viewBox="0 0 42 42" width="38" height="38" aria-hidden="true">
-          <path
-            fill="currentColor"
-            d="M19 4Q21 -1 23 4L24 15 40 22V26L24 23 23 33 29 36V39L21 38 13 39V36L19 33 18 23 2 26V22L18 15Z"
-          />
-        </svg>
-        <strong>SR22 <span>G6</span></strong
-        ><span class="brand">WEIGHT &amp; BALANCE</span>
-        <b>検証用 ｜ 運航使用不可</b>
-      </div>
-    </header>
-    <main class="wrap">
-      <div class="intro">
-        <div>
-          <h1>重量・重心計算</h1>
-          <p>
-            機体別の署名済み記録と規程の適用は未確認です。飛行可否は判定しません。
-          </p>
-        </div>
-        <div class="actions">
-          <button id="sample">架空例を入力</button
-          ><button id="clear">クリア</button>
-        </div>
-      </div>
-      <noscript>計算には JavaScript が必要です。</noscript>
-      <nav aria-label="出発前の確認">
-        <button data-view="">入力・総合</button>
-        <button data-view="balance">重量・重心</button>
-        <button data-view="takeoff">離陸</button>
-        <button data-view="landing">着陸</button>
-      </nav>
-      <div class="layout">
-        <form autocomplete="off" novalidate>
-          <section>
-            <h2><small>01</small>機体</h2>
-            <label
-              >機体コード
-              <select name="aircraft">
-                <option value="">手入力</option>
-              </select>
-            </label>
-            <p id="source" class="warning" hidden>
-              宮崎版 Excel の参考値です。署名済み記録との照合は未実施です。
-            </p>
-            <p>
-              手入力では同じ機体の最新の重量重心記録から転記します。モーメントは
-              lb·in を 1,000 で割った値です。
-            </p>
-            <div class="pair">
-              <label
-                >基本空虚重量 (lb)<input
-                  name="empty"
-                  inputmode="decimal"
-                  placeholder="lb"
-              /></label>
-              <label
-                >モーメント / 1,000<input
-                  name="index"
-                  inputmode="decimal"
-                  placeholder="lb·in / 1,000"
-              /></label>
-            </div>
-          </section>
-          <section>
-            <h2><small>02</small>搭乗者・荷物 <em>lb</em></h2>
-            <p>前席左は必須です。空席は 0 を入力します。</p>
-            <div class="pair">
-              <label>前席左<input name="seat0" inputmode="decimal" /></label>
-              <label>前席右<input name="seat1" inputmode="decimal" /></label>
-              <label>後席左<input name="seat2" inputmode="decimal" /></label>
-              <label>後席右<input name="seat3" inputmode="decimal" /></label>
-              <label
-                >荷物の計算<select name="bagMode">
-                  <option value="manual">総重量を入力</option>
-                  <option value="sheet">Excel の式</option>
-                </select></label
-              >
-              <label id="manualBag"
-                >荷物の総重量<input name="bag" inputmode="decimal" /></label
-              ><label id="autoBag" hidden
-                >加算重量 (lb)<output id="bagWeight">—</output></label
-              >
-            </div>
-            <p id="bagNote">整数 lb に切り捨てて加算します。</p>
-          </section>
-          <section>
-            <h2><small>03</small>燃料 <em>US gal</em></h2>
-            <div class="pair">
-              <label
-                >搭載使用可能量<input name="fuel" inputmode="decimal"
-              /></label>
-              <label
-                >始動・地上走行等<select name="taxi">
-                  <option value="">選択</option>
-                  <option value="yes">あり −9 lb</option>
-                  <option value="no">なし</option>
-                </select></label
-              >
-            </div>
-            <label
-              >飛行消費量（小数第2位以下切り捨て）<input
-                name="burn"
-                inputmode="decimal"
-                placeholder="0.1 US gal 単位で切り捨て"
-            /></label>
-            <details id="time">
-              <summary>消費量が空欄の場合は飛行時間から換算</summary>
-              <p>
-                Excel の換算式（16.5 US
-                gal/h）を使用。消費量の直接入力を優先します。
-              </p>
-              <div class="pair">
-                <label>時間<input name="hours" inputmode="numeric" /></label
-                ><label>分<input name="minutes" inputmode="numeric" /></label>
-              </div>
-            </details>
-            <button type="submit">結果を確認する　→</button>
-          </section>
-        </form>
-        <article id="result" tabindex="-1">
-          <h2>
-            <span id="heading">重心包絡線</span> <em id="mode">入力待ち</em>
-          </h2>
-          <p class="warning">運航使用不可・機体別記録未確認</p>
-          <p id="message" role="status"></p>
-          <div id="detail" hidden>
-            <dl></dl>
-            <p id="phaseNote"></p>
-            <button id="edit">入力に戻る</button>
-          </div>
-          <svg
-            id="chart"
-            role="img"
-            aria-label="図2-1の重心包絡線。各点の値は下表を参照"
-          ></svg>
-          <div class="key"><i></i>図2-1 の範囲 <i></i>燃料なし上限</div>
-          <table>
-            <thead>
-              <tr>
-                <th>状態</th>
-                <th>重量<br />lb</th>
-                <th>モーメント<br />/ 1,000</th>
-                <th>CG<br />in</th>
-              </tr>
-            </thead>
-            <tbody></tbody>
-          </table>
-          <p id="summary"></p>
-          <p class="caution">
-            後方限界は飛行規程の 148.1 in を使用します。Excel のグラフは 148.2
-            in です。
-          </p>
-          <details>
-            <summary>出典と比較範囲</summary>
-            <p>
-              飛行規程 P/N 13772-006J（令和5年8月28日版）図2-1、図6-2、図6-3
-              と宮崎版 Excel の W&amp;B 式を参照。アームは前席 143.5、後席
-              180、荷物 208、燃料 154.9 in。燃料は 6 lb/US
-              gal。モーメントの単位は lb·in です。
-            </p>
-            <p>
-              各点は図2-1との位置比較です。燃料なし 3,400 lb、荷物 130 lb、燃料
-              92 US gal
-              の超過も表示します。ランプ・着陸固有の制限、飛行途中、図6-4のモーメント限界、離着陸性能は未判定です。表示は四捨五入し、比較には丸め前の値を使います。
-            </p>
-          </details>
-        </article>
-      </div>
-      <footer>入力内容をアプリで保存・送信しません。</footer>
-    </main>
-  </body>
-</html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; connect-src https://kyushu-wx.yuto24.com/airports/latest.json; form-action 'none'; object-src 'none'; base-uri 'none'">
+<title>SR22 G6 ｜ Weight & Balance</title>
+<link rel="stylesheet" href="style.css">
+<script defer src="balance.js"></script>
+<script defer src="aircraft.js"></script>
+<script defer src="kyushu.js"></script>
+<script defer src="performance.js"></script>
+<script defer src="app.js"></script>
+</head>
+<body>
+<header class="app-header">
+<div class="wrap row bar">
+<div class="brand">
+<svg viewBox="0 0 42 42" width="29" aria-hidden="true"><path fill="currentColor" d="M19 4Q21 -1 23 4L24 15 40 22V26L24 23 23 33 29 36V39L21 38 13 39V36L19 33 18 23 2 26V22L18 15Z"/></svg>
+<strong>SR22 G6</strong><small>WEIGHT &amp; BALANCE</small>
+</div>
+<nav aria-label="シート"></nav>
+<div id="legSlot"></div>
+<button id="clear">＋ 新しいフライト</button>
+</div>
+</header>
+<main class="wrap">
+<div class="warning" id="notice" role="status" hidden></div>
+<div id="toast" role="status" aria-live="polite"></div>
+<div id="sheet"></div>
+</main></body></html>

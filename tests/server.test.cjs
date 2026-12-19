@@ -40,9 +40,13 @@ test("serves the same bundle for direct and forwarded requests on any host", asy
       "app.js",
       "balance.js",
       "aircraft.js",
+      "kyushu.js",
+      "performance.js",
+      "charts/RJFM.png",
     ]) {
       const res = await request("/wb/" + file, headers);
       assert.equal(res.statusCode, 200, headers.host + "/wb/" + file);
+      if (file.endsWith(".png")) assert.equal(res.headers["content-type"], "image/png");
     }
   }
 });
@@ -50,11 +54,13 @@ test("serves the same bundle for direct and forwarded requests on any host", asy
 test("redirects to a relative W&B URL and keeps only supported views", async (t) => {
   const request = await startServer(t);
   for (const path of ["/", "/wb"]) {
-    const res = await request(path + "?view=landing&weight=1", {
-      host: "sr22.yuto24.com",
-    });
-    assert.equal(res.statusCode, 302);
-    assert.equal(res.headers.location, "/wb/?view=landing");
+    for (const view of ["input", "airport", "balance", "settings", "help", "takeoff", "landing"]) {
+      const res = await request(path + "?view=" + view + "&weight=1", {
+        host: "sr22.yuto24.com",
+      });
+      assert.equal(res.statusCode, 302);
+      assert.equal(res.headers.location, "/wb/?view=" + view);
+    }
   }
   assert.equal((await request("/wb?view=other")).headers.location, "/wb/");
 });
@@ -66,6 +72,9 @@ test("limits files and methods even for forwarded requests", async (t) => {
     "/wb/../README.md",
     "/wb/server.cjs",
     "/wb/unknown",
+    "/wb/charts/RJZZ.png",
+    "/wb/charts/../aircraft.js",
+    "/wb/charts/index.html",
     "/aircraft.js",
     "/.git/config",
   ]) {

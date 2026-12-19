@@ -20,7 +20,7 @@ test("all four rows preserve moment precision before CG", () => {
   const expected = [
     ["ramp", 3110, 445.214],
     ["takeoff", 3101, 443.8199],
-    ["landing", 2963.6, 422.53664],
+    ["landing", 2963, 422.4437],
     ["zero", 2750, 389.45],
   ];
   for (const [i, row] of run().rows.entries()) {
@@ -34,9 +34,9 @@ test("all four rows preserve moment precision before CG", () => {
 
 test("blank and explicit zero use different fuel paths", () => {
   const time = { hours: 1, minutes: 30 };
-  assert.equal(run({ ...time, burn: "" }).burn, 24.7);
+  assert.equal(run({ ...time, burn: "" }).burn, 24.8);
   assert.equal(run({ ...time, burn: 0 }).burn, 0);
-  assert.equal(run({ burn: "23.099999" }).burn, 23);
+  assert.equal(run({ burn: "23.099999" }).burn, 23.1);
   assert.equal(run({ burn: "23.1" }).burn, 23.1);
   assert.equal(run({ taxi: "no", burn: 60 }).remaining, 0);
   assert.equal(run({ burn: 58.5 }).remaining, 0);
@@ -46,9 +46,10 @@ test("blank and explicit zero use different fuel paths", () => {
 });
 
 test("baggage, seat count, capacity and untruncated limits", () => {
-  assert.equal(run({ bagMode: "sheet", seat1: 0 }).bag, 51);
+  assert.equal(run({ bagMode: "sheet", seat1: 0 }).bag, 52);
   assert.equal(run({ bagMode: "sheet", seat2: 50, seat3: 40 }).bag, 59);
-  assert.equal(run({ bag: 49.999 }).bag, 49);
+  assert.equal(run({ bag: 49.999 }).bag, 50);
+  assert.equal(run({ bag: 50 }).bag, 50);
   assert.deepEqual(run({ bag: 130, fuel: 92 }).warnings, []);
   assert.equal(run({ bag: 130.01, fuel: 92.01 }).warnings.length, 2);
   assert.equal(run({ seat2: 100 }).rows[3].index, 407.45);
@@ -118,11 +119,11 @@ test("aircraft reference contains only paired, unique Excel entries", () => {
   }
 });
 
-test("balance view separates front and rear occupants from truncated baggage", () => {
+test("balance view separates front and rear occupants from rounded-up baggage", () => {
   const result = run({ seat2: 90, seat3: 110.5, bag: 49.9 });
   assert.equal(result.front, 300);
   assert.equal(result.rear, 200.5);
-  assert.equal(result.bag, 49);
+  assert.equal(result.bag, 50);
   assert.equal(
     result.rows[3].weight,
     input.empty + result.front + result.rear + result.bag,

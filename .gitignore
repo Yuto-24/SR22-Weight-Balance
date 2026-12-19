@@ -8,8 +8,13 @@
 !web/balance.js
 !tests/
 !tests/*.test.cjs
+!tests/airport.browser.cjs
 !tests/verify_excel.py
 !web/aircraft.js
+!web/kyushu.js
+!web/performance.js
+!web/charts/
+!web/charts/RJ??.png
 !server.cjs
 !Dockerfile
 !.dockerignore

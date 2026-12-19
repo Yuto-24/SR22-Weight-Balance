@@ -7,3 +7,8 @@ web/*
 !web/balance.js
 !web/aircraft.js
 !web/app.js
+!web/kyushu.js
+!web/performance.js
+!web/charts/
+web/charts/*
+!web/charts/RJ??.png
