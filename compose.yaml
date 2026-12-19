@@ -2,8 +2,9 @@ name: sr22-wb-local
 services:
   web:
     build: .
+    restart: unless-stopped
     ports:
-      - "127.0.0.1:${SR22_PORT:-13223}:13222"
+      - "127.0.0.1:13222:13222"
     read_only: true
     cap_drop: [ALL]
     security_opt:

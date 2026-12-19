@@ -28,33 +28,17 @@ const files = new Map(
     ],
   ),
 );
-const environments = {
-  local: null,
-  development: "wsl-sr22.yuto24.com",
-  production: "sr22.yuto24.com",
-};
 
-function createServer(environment = "local") {
-  if (!Object.hasOwn(environments, environment))
-    throw Error("Unknown SR22 environment");
-  const hostname = environments[environment];
+function createServer() {
   return http.createServer((req, res) => {
     res.setHeader("Cache-Control", "no-store, no-transform");
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Referrer-Policy", "no-referrer");
     res.setHeader("Content-Security-Policy", "frame-ancestors 'none'");
-    const host = (req.headers.host || "").toLowerCase().replace(/:\d+$/, "");
-    const local = host === "localhost" || host === "127.0.0.1";
-    if (
-      (!local || req.headers["cf-ray"] || req.headers["x-forwarded-for"]) &&
-      host !== hostname
-    ) {
-      return res.writeHead(404).end();
-    }
     if (!["GET", "HEAD"].includes(req.method))
       return res.writeHead(405, { Allow: "GET, HEAD" }).end();
     const [pathname, search] = req.url.split("?");
-    if (pathname === "/wb" || (local && pathname === "/")) {
+    if (pathname === "/wb" || pathname === "/") {
       const view = new URLSearchParams(search).get("view");
       const suffix = views.has(view)
         ? "?view=" + view
@@ -72,9 +56,9 @@ function createServer(environment = "local") {
 }
 
 if (require.main === module) {
-  createServer(process.argv[2]).listen(
+  createServer().listen(
     Number(process.env.PORT || 13222),
-    process.argv[3] === "--container" ? "0.0.0.0" : "127.0.0.1",
+    process.argv.includes("--container") ? "0.0.0.0" : "127.0.0.1",
   );
 }
 module.exports = { createServer };
