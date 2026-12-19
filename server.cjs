@@ -3,18 +3,26 @@
 const http = require("node:http");
 const fs = require("node:fs");
 const path = require("node:path");
+const { airports } = require("./web/performance.js");
+const views = new Set(["input", "balance", "airport", "settings", "help", "takeoff", "landing"]);
+const mime = {
+  ".js": "text/javascript",
+  ".css": "text/css",
+  ".html": "text/html",
+  ".png": "image/png",
+};
 
 // Read only this snapshot at startup. Never serve the repository root.
 const files = new Map(
-  ["index.html", "style.css", "app.js", "balance.js", "aircraft.js"].map(
+  [
+    "index.html", "style.css", "app.js", "balance.js", "aircraft.js",
+    "kyushu.js", "performance.js",
+    ...airports.map((code) => `charts/${code}.png`),
+  ].map(
     (name) => [
       "/wb/" + name,
       {
-        type: name.endsWith(".js")
-          ? "text/javascript"
-          : name.endsWith(".css")
-            ? "text/css"
-            : "text/html",
+        type: mime[path.extname(name)],
         body: fs.readFileSync(path.join(__dirname, "web", name)),
       },
     ],
@@ -48,7 +56,7 @@ function createServer(environment = "local") {
     const [pathname, search] = req.url.split("?");
     if (pathname === "/wb" || (local && pathname === "/")) {
       const view = new URLSearchParams(search).get("view");
-      const suffix = ["balance", "takeoff", "landing"].includes(view)
+      const suffix = views.has(view)
         ? "?view=" + view
         : "";
       return res.writeHead(302, { Location: "/wb/" + suffix }).end();
@@ -56,7 +64,7 @@ function createServer(environment = "local") {
     const file = files.get(pathname === "/wb/" ? "/wb/index.html" : pathname);
     if (!file) return res.writeHead(404).end();
     res.writeHead(200, {
-      "Content-Type": file.type + "; charset=utf-8",
+      "Content-Type": file.type === "image/png" ? file.type : file.type + "; charset=utf-8",
       "Content-Length": file.body.length,
     });
     res.end(file.body);

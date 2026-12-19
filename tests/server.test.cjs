@@ -41,6 +41,15 @@ for (const [environment, allowed, blocked] of [
         "/wb/?view=landing",
       );
       assert.equal((await request("/wb?view=other")).headers.location, "/wb/");
+      for (const view of ["input", "airport", "balance", "settings", "help"]) {
+        assert.equal(
+          (await request("/wb?view=" + view + "&name=redacted")).headers.location,
+          "/wb/?view=" + view,
+        );
+      }
+      const chart = await request("/wb/charts/RJFM.png");
+      assert.equal(chart.statusCode, 200);
+      assert.equal(chart.headers["content-type"], "image/png");
       for (const file of [
         "",
         "?view=takeoff",
@@ -48,6 +57,8 @@ for (const [environment, allowed, blocked] of [
         "app.js",
         "balance.js",
         "aircraft.js",
+        "kyushu.js",
+        "performance.js",
       ]) {
         assert.equal((await request("/wb/" + file)).statusCode, 200);
       }
@@ -55,6 +66,9 @@ for (const [environment, allowed, blocked] of [
         "/wb/../README.md",
         "/wb/server.cjs",
         "/wb/unknown",
+        "/wb/charts/RJZZ.png",
+        "/wb/charts/../aircraft.js",
+        "/wb/charts/index.html",
         "/aircraft.js",
         "/.git/config",
       ]) {
