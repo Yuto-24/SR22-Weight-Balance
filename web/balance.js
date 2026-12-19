@@ -112,6 +112,8 @@ const Balance = (() => {
       rows,
       warnings,
       count,
+      front: number(front),
+      rear: number(rear),
       bag: number(baggage),
       burn: number(burn),
       remaining: number(remaining) / 6,

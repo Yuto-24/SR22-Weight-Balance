@@ -1,0 +1,72 @@
+"use strict";
+
+const http = require("node:http");
+const fs = require("node:fs");
+const path = require("node:path");
+
+// Read only this snapshot at startup. Never serve the repository root.
+const files = new Map(
+  ["index.html", "style.css", "app.js", "balance.js", "aircraft.js"].map(
+    (name) => [
+      "/wb/" + name,
+      {
+        type: name.endsWith(".js")
+          ? "text/javascript"
+          : name.endsWith(".css")
+            ? "text/css"
+            : "text/html",
+        body: fs.readFileSync(path.join(__dirname, "web", name)),
+      },
+    ],
+  ),
+);
+const environments = {
+  local: null,
+  development: "wsl-sr22.yuto24.com",
+  production: "sr22.yuto24.com",
+};
+
+function createServer(environment = "local") {
+  if (!Object.hasOwn(environments, environment))
+    throw Error("Unknown SR22 environment");
+  const hostname = environments[environment];
+  return http.createServer((req, res) => {
+    res.setHeader("Cache-Control", "no-store, no-transform");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Referrer-Policy", "no-referrer");
+    res.setHeader("Content-Security-Policy", "frame-ancestors 'none'");
+    const host = (req.headers.host || "").toLowerCase().replace(/:\d+$/, "");
+    const local = host === "localhost" || host === "127.0.0.1";
+    if (
+      (!local || req.headers["cf-ray"] || req.headers["x-forwarded-for"]) &&
+      host !== hostname
+    ) {
+      return res.writeHead(404).end();
+    }
+    if (!["GET", "HEAD"].includes(req.method))
+      return res.writeHead(405, { Allow: "GET, HEAD" }).end();
+    const [pathname, search] = req.url.split("?");
+    if (pathname === "/wb" || (local && pathname === "/")) {
+      const view = new URLSearchParams(search).get("view");
+      const suffix = ["balance", "takeoff", "landing"].includes(view)
+        ? "?view=" + view
+        : "";
+      return res.writeHead(302, { Location: "/wb/" + suffix }).end();
+    }
+    const file = files.get(pathname === "/wb/" ? "/wb/index.html" : pathname);
+    if (!file) return res.writeHead(404).end();
+    res.writeHead(200, {
+      "Content-Type": file.type + "; charset=utf-8",
+      "Content-Length": file.body.length,
+    });
+    res.end(file.body);
+  });
+}
+
+if (require.main === module) {
+  createServer(process.argv[2]).listen(
+    Number(process.env.PORT || 13222),
+    "127.0.0.1",
+  );
+}
+module.exports = { createServer };

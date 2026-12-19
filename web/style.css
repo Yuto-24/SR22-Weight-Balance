@@ -326,3 +326,74 @@ td:not(:first-child) {
 input:read-only {
   background: #edf2f6;
 }
+nav {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 3px;
+  margin-bottom: 16px;
+  padding: 4px;
+  border-radius: 10px;
+  background: #dfe8ef;
+}
+nav button {
+  padding: 6px 0;
+  border: none;
+  background: transparent;
+  color: #31465b;
+}
+nav button[aria-pressed="true"] {
+  color: white;
+  background: var(--accent);
+}
+#detail dl {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5px;
+  margin: 14px 0 6px;
+}
+#detail dl div {
+  padding: 10px 4px;
+  text-align: center;
+  background: #eff9fa;
+  border-radius: 6px;
+}
+#detail dt {
+  font-size: 12px;
+  color: #45586b;
+}
+#detail dd {
+  margin: 4px 0 0;
+  font-size: clamp(14px, 2vw, 21px);
+  font-weight: bold;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+#edit {
+  margin-top: 10px;
+}
+#mode {
+  text-align: right;
+}
+@media (max-width: 860px) {
+  .viewing #result {
+    grid-row: 1;
+  }
+}
+@media (max-width: 520px) {
+  nav button {
+    font-size: 12px;
+  }
+  #detail dt {
+    font-size: 11px;
+  }
+}
+@media (max-width: 520px) {
+  #result h2 {
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  #heading,
+  #mode {
+    white-space: nowrap;
+  }
+}
