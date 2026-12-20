@@ -827,6 +827,9 @@ for(const event of ['focusin','focusout'])document.addEventListener(event,e=>{
 });
 function update(){
  calculateTrip();
+ refreshSheet();
+}
+function refreshSheet(){
  if(page==='input')syncInputTwy();
  const plan=legs[activeLeg],leg=legLabel(activeLeg);
  if(!$('#flightLeg'))$('#legSlot').textContent=routeLabel(activeLeg);
@@ -901,7 +904,7 @@ function render(){
  if(page==='balance'){
   for(const el of all('.layout [data-k]'))el.required=/^(date|code|pick0|seat[0-3]|fuel)$/.test(el.dataset.k);
  }
- update();
+ refreshSheet();
  refreshAirport();
  Kyushu.mounted();
 }
