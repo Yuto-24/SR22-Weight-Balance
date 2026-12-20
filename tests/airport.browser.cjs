@@ -20,6 +20,7 @@ test("the reciprocal overlay adds two rows without replacing the active runway",
   await page.route("https://kyushu-wx.yuto24.com/**", (route) =>
     route.fulfill({ status: 503 }));
   await page.goto("http://127.0.0.1:" + server.address().port + "/wb/?view=input");
+  assert.ok(await page.getByText("運航使用不可", { exact: true }).isVisible());
 
   const field = (key) => page.locator('[data-k="' + key + '"]');
   const tab = (view) => page.click('nav [data-go="' + view + '"]');
