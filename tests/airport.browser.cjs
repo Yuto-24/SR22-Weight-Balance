@@ -7,7 +7,7 @@ const assert = require("node:assert/strict");
 const { chromium } = require("playwright");
 const { createServer } = require("../server.cjs");
 
-test("the reciprocal overlay adds two rows without replacing the active runway", async (t) => {
+async function openFlight(t) {
   const server = createServer().listen(0, "127.0.0.1");
   t.after(() => server.close());
   await once(server, "listening");
@@ -34,6 +34,12 @@ test("the reciprocal overlay adds two rows without replacing the active runway",
   await tab("balance");
   await field("code").selectOption({ index: 1 });
   await field("pick0").selectOption("unknown");
+  t.after(() => assert.deepEqual(errors, []));
+  return { page, field, tab };
+}
+
+test("the reciprocal overlay adds two rows without replacing the active runway", async (t) => {
+  const { page, field, tab } = await openFlight(t);
   await tab("airport");
 
   const toggle = page.locator("#toggleReverse");
@@ -59,5 +65,84 @@ test("the reciprocal overlay adds two rows without replacing the active runway",
   assert.equal(await field("oppIntersection").inputValue(), "N2");
   await tab("input");
   assert.equal(await field("depRWY").inputValue(), "27");
-  assert.deepEqual(errors, []);
+});
+
+test("runway changes and unavailable distances preserve all four W&B stages", async (t) => {
+  const { page, field, tab } = await openFlight(t);
+  const balance = () => page.locator(".load .total [data-out]").evaluateAll((cells) =>
+    Object.fromEntries(cells.map((cell) => [cell.dataset.out, cell.textContent])));
+  const baseline = await balance();
+  assert.equal(Object.keys(baseline).length, 12);
+  for (const value of Object.values(baseline)) assert.match(value, /\d/);
+  assert.notEqual(baseline.takeoffWt, baseline.landingWt);
+
+  await tab("input");
+  await field("dest").selectOption("RJFK");
+  await page.click("#conditions summary");
+  await field("destRWY").selectOption("34");
+  await field("destWind").fill("34006");
+  await field("destTemp").fill("20");
+  await field("destQnh").fill("2992");
+  await tab("airport");
+  const weights = page.locator(".flightPerf tbody tr td:nth-child(6)");
+  const totals = page.locator(".flightPerf tbody tr td:last-child");
+  const initial = await totals.allTextContents();
+  assert.deepEqual(await weights.allTextContents(), Array(4).fill(baseline.takeoffWt));
+  for (const value of initial) assert.match(value, /\d/);
+  await page.click("#toggleReverse");
+  await field("oppIntersection").selectOption("N2");
+  assert.deepEqual(await totals.allTextContents(), initial);
+  await tab("balance");
+  assert.deepEqual(await balance(), baseline);
+
+  await tab("input");
+  await page.click("#conditions summary");
+  await field("depRWY").selectOption("09");
+  await tab("airport");
+  assert.deepEqual(await totals.allTextContents(), [...initial.slice(2), ...initial.slice(0, 2)]);
+  await tab("balance");
+  assert.deepEqual(await balance(), baseline);
+
+  await tab("input");
+  await page.click("#conditions summary");
+  await field("depQnh").fill("");
+  await tab("airport");
+  assert.deepEqual(await totals.allTextContents(), Array(4).fill("—"));
+  assert.match(await page.locator("#laneNote").textContent(), /QNH/);
+  assert.equal(await page.locator("#lanes .lane").count(), 0);
+  await page.click('[data-end="dest"]');
+  assert.deepEqual(await weights.allTextContents(), Array(4).fill(baseline.landingWt));
+  for (const value of await totals.allTextContents()) assert.match(value, /\d/);
+  await tab("balance");
+  assert.deepEqual(await balance(), baseline);
+
+  // A missing flight burn affects landing weight, while takeoff still has a weight.
+  await tab("input");
+  await page.click("#conditions summary");
+  await field("depQnh").fill("2991");
+  await field("burn").fill("");
+  await tab("airport");
+  await page.click('[data-end="dest"]');
+  assert.deepEqual(await totals.allTextContents(), Array(4).fill("—"));
+  assert.match(await page.locator("#laneNote").textContent(), /W&B/);
+  await page.click('[data-end="dep"]');
+  assert.deepEqual(await weights.allTextContents(), Array(4).fill(baseline.takeoffWt));
+  for (const value of await totals.allTextContents()) assert.match(value, /\d/);
+});
+
+test("current low-weight reciprocal departure uses the primary slope sign (DATA AD17)", async (t) => {
+  const { page, field, tab } = await openFlight(t);
+  await field("fuel").fill("20");
+  await tab("input");
+  await field("dep").selectOption("RJFK");
+  await field("ac").selectOption("OFF");
+  await page.click("#conditions summary");
+  await field("depRWY").selectOption("34");
+  await field("depWind").fill("00000");
+  await field("depTemp").fill("0");
+  await field("depQnh").fill("3082");
+  await tab("airport");
+  await page.click("#toggleReverse");
+  // RWY 16 has grade -0.21%, but RWY 34 selects the 22% coefficient.
+  assert.equal(await page.locator('[data-distance="2"]').textContent(), "943");
 });
