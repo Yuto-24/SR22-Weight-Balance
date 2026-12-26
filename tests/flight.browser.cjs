@@ -212,3 +212,114 @@ test("use current master values, preserve deleted occupants, and respect reset i
   assert.equal(await field(other, "pick0").inputValue(), "");
   assert.equal(await field(other, "fuel").inputValue(), "45.0");
 });
+
+test("a stale settings tab cannot delete or reclassify a newly assigned instructor", async (t) => {
+  const p = await setup(t);
+  await tab(p, "settings");
+  const other = await p.context().newPage();
+  await other.goto(url + "?view=balance");
+  await field(other, "pick1").selectOption("test");
+  await p.waitForSelector("#notice");
+  p.on("dialog", (dialog) => dialog.accept());
+  await p.click('[data-person="test"]');
+  await p.selectOption("#personRole", "student");
+  await p.click("#personForm [type=submit]");
+  assert.deepEqual(JSON.parse(await stored(p, preferences)), settings);
+  await p.click('[data-delete="test"]');
+  assert.deepEqual(JSON.parse(await stored(p, preferences)), settings);
+  await other.reload();
+  assert.equal(await field(other, "pick1").inputValue(), "test");
+});
+
+test("failed seat conversion or roster write leaves both the roster and saved flight intact", async (t) => {
+  const p = await setup(t);
+  await tab(p, "balance");
+  await field(p, "pick0").selectOption("test");
+  const before = await stored(p);
+  await tab(p, "settings");
+  p.on("dialog", (dialog) => dialog.accept());
+  for (const failedKey of [flight, preferences]) {
+    await p.evaluate((key) => {
+      const write = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (k, value) {
+        if (k === key) {
+          Storage.prototype.setItem = write;
+          throw Error("quota");
+        }
+        write.call(this, k, value);
+      };
+    }, failedKey);
+    await p.click('[data-delete="test"]');
+    assert.deepEqual(JSON.parse(await stored(p, preferences)), settings);
+    assert.equal(await stored(p), before);
+  }
+});
+
+async function failWrite(p) {
+  await p.evaluate(() => {
+    const write = Storage.prototype.setItem;
+    Storage.prototype.setItem = function () {
+      Storage.prototype.setItem = write;
+      throw Error("quota");
+    };
+  });
+  await field(p, "fuel").fill("54");
+  assert.match(await p.innerText("#notice"), /保存できません/);
+}
+
+test("unsaved inputs survive a master update and use current weights on recovery", async (t) => {
+  const p = await setup(t);
+  await tab(p, "balance");
+  await field(p, "code").selectOption("71MA");
+  await field(p, "pick0").selectOption("test");
+  await failWrite(p);
+  const other = await p.context().newPage();
+  await other.goto(url);
+  await other.evaluate((key) => {
+    const prefs = JSON.parse(localStorage.getItem(key));
+    prefs.fleet["71MA"].empty = "2290";
+    prefs.people[0].weight = "145";
+    prefs.fixed = "52";
+    localStorage.setItem(key, JSON.stringify(prefs));
+  }, preferences);
+  await field(p, "date").fill("2030-02-01");
+  assert.equal(await output(p, "zeroWt"), "2,490.0");
+  assert.equal(await field(p, "fuel").inputValue(), "54.0");
+  await p.reload();
+  assert.equal(await output(p, "zeroWt"), "2,490.0");
+  assert.equal(await field(p, "fuel").inputValue(), "54.0");
+});
+
+test("reset invalidates older failed edits even when the flight key is absent again", async (t) => {
+  const p = await setup(t);
+  await tab(p, "balance");
+  await field(p, "pick0").selectOption("once");
+  await field(p, "name0").fill("前の便");
+  await failWrite(p);
+  const other = await p.context().newPage();
+  await other.goto(url);
+  await field(other, "dep").selectOption("RJFM");
+  await reset(other);
+  await field(p, "fuel").fill("55");
+  await other.reload();
+  await tab(other, "balance");
+  assert.equal(await field(other, "pick0").inputValue(), "");
+});
+
+test("a forecast selection across 15:00 JST cannot invalidate the flight", async (t) => {
+  const p = await setup(t);
+  await p.clock.setFixedTime(new Date("2030-06-01T05:59:59Z"));
+  await p.route("https://kyushu-wx.yuto24.com/**", (r) => r.fulfill({ json: {
+    date_jst: "2030-06-01", forecasts: [{ airport: "RJFM", time: "0900", wind: "09004",
+      temp: 10, rwy: "09", qnh: "2992", model_run_utc: "2030-06-01T00:00:00Z" }],
+  } }));
+  await field(p, "date").fill("2030-06-01");
+  await field(p, "dep").selectOption("RJFM");
+  await p.click("[data-refresh-wx]");
+  await p.waitForSelector('[data-wx-time="dep"]:enabled');
+  await p.clock.setFixedTime(new Date("2030-06-01T06:00:00Z"));
+  await p.selectOption('[data-wx-time="dep"]', "0900");
+  await p.reload();
+  assert.equal(await field(p, "dep").inputValue(), "RJFM");
+  assert.equal(await p.inputValue('[data-wx-time="dep"]'), "");
+});

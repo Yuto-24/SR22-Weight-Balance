@@ -154,7 +154,7 @@ const Kyushu = (() => {
     const r=info(route)?null:records.get(code+":"+time);
     const keys=routes[route].slice(1);
     undo.set(route,{time:data[route+"Time"]||"",entry:applied.get(route),values:keys.map(k=>data[k])});
-    data[route+"Time"]=time;
+    data[route+"Time"]=r?time:"";
     if(!r){
       const prev=applied.get(route);
       applied.delete(route);
