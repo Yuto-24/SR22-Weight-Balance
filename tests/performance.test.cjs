@@ -101,6 +101,7 @@ test("wind limits depend on phase, endpoint and runway direction", () => {
     performanceDistances({ ...conditions, wind, arrival }, landing, reverse, 0).total;
   assert.ok(distance("27035", true, false) > 0);
   assert.equal(distance("27036", true, false), null);
+  assert.ok(distance("27036", false, false) > 0);
   assert.ok(distance("27036", true, true) > 0);
   assert.ok(distance("27036", true, false, false) > 0);
   // TTL at 20°C and 0 ft is 1,933 ft before wind and air conditioning.

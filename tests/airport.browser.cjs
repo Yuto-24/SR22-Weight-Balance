@@ -75,6 +75,16 @@ test("runway changes and unavailable distances preserve all four W&B stages", as
   assert.equal(Object.keys(baseline).length, 12);
   for (const value of Object.values(baseline)) assert.match(value, /\d/);
   assert.notEqual(baseline.takeoffWt, baseline.landingWt);
+  // Compare the active leg's actual rows before display rounding as well.
+  const rows = () => page.evaluate(() => result.rows);
+  const originalRows = await rows();
+  assert.equal(originalRows.length, 4);
+  async function checkBalance() {
+    assert.deepEqual(await rows(), originalRows);
+    await tab("balance");
+    assert.deepEqual(await balance(), baseline);
+    assert.deepEqual(await rows(), originalRows);
+  }
 
   await tab("input");
   await field("dest").selectOption("RJFK");
@@ -92,16 +102,14 @@ test("runway changes and unavailable distances preserve all four W&B stages", as
   await page.click("#toggleReverse");
   await field("oppIntersection").selectOption("N2");
   assert.deepEqual(await totals.allTextContents(), initial);
-  await tab("balance");
-  assert.deepEqual(await balance(), baseline);
+  await checkBalance();
 
   await tab("input");
   await page.click("#conditions summary");
   await field("depRWY").selectOption("09");
   await tab("airport");
   assert.deepEqual(await totals.allTextContents(), [...initial.slice(2), ...initial.slice(0, 2)]);
-  await tab("balance");
-  assert.deepEqual(await balance(), baseline);
+  await checkBalance();
 
   await tab("input");
   await page.click("#conditions summary");
@@ -110,11 +118,11 @@ test("runway changes and unavailable distances preserve all four W&B stages", as
   assert.deepEqual(await totals.allTextContents(), Array(4).fill("—"));
   assert.match(await page.locator("#laneNote").textContent(), /QNH/);
   assert.equal(await page.locator("#lanes .lane").count(), 0);
+  assert.deepEqual(await rows(), originalRows);
   await page.click('[data-end="dest"]');
   assert.deepEqual(await weights.allTextContents(), Array(4).fill(baseline.landingWt));
   for (const value of await totals.allTextContents()) assert.match(value, /\d/);
-  await tab("balance");
-  assert.deepEqual(await balance(), baseline);
+  await checkBalance();
 
   // A missing flight burn affects landing weight, while takeoff still has a weight.
   await tab("input");
