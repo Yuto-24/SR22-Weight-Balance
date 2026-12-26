@@ -653,6 +653,17 @@ function airportPage(){
  <details class="taxiReference"><summary>Intersection Departure　TWY 別の開始位置</summary><div id="twyMatrix"></div></details>
  </section>`;
 }
+async function showAirportChart(map,status){
+ // Keep each render's elements together, even if the airport changes while decoding.
+ try{
+  await Promise.all([...map.querySelectorAll('img')].map(img=>img.decode()));
+ }catch{
+  status.textContent='空港図を読み込めませんでした。';
+  return;
+ }
+ status.hidden=true;
+ map.hidden=false;
+}
 function refreshAirport(){
  if(!$('#airportBody'))return;
  if(!selectedRunway(airportRole))showReverse=false;
@@ -665,7 +676,9 @@ function refreshAirport(){
  </div>`;
  $('#airportBody').innerHTML=`
  <div class="airportGrid">
- <div class="chartPaper"><div class="mapImage${code==='RJFT'?' kumamoto':''}" style="--ratio:${code==='RJFK'?1.711:code==='RJFT'?1.615:1.425};--rwy-y:${y}%">
+ <div class="chartPaper">
+ <span role="status">空港図を読み込み中…</span>
+ <div hidden class="mapImage${code==='RJFT'?' kumamoto':''}" style="--ratio:${code==='RJFK'?1.711:code==='RJFT'?1.615:1.425};--rwy-y:${y}%">
  <img alt="${code} 空港チャート全図" src="charts/${code}.png">
  ${code==='RJFT'?'<img class="runwayPlan" src="charts/RJFT.png" alt=""><img class="slopeProfile" src="charts/RJFT.png" alt="">':''}
  <div id="lanes" style="left:${x1}%;width:${x2-x1}%"></div></div></div>
@@ -690,6 +703,7 @@ function refreshAirport(){
  <div class="perfHeading row between"><h2>Take Off and Landing Data</h2>
  <span>Air Conditioner ${esc(current.ac||'—')}　Flaps ${esc(airportRole===endpoints(activeLeg)[1]?current.flaps||'—':'100%')}</span></div>
  <div id="performance"></div>`;
+ showAirportChart($('.mapImage'),$('.chartPaper [role="status"]'));
  for(const el of all('.airportControls select'))el.required=!el.disabled;
  const dirs=[left,right];
  $('#twyMatrix').innerHTML='<table><thead><tr><th>TWY</th>'+dirs.map(r=>'<th>RWY '+r+' · ft</th>').join('')+'</tr></thead><tbody>'+

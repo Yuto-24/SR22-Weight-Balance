@@ -8,7 +8,7 @@ const { createServer } = require("../server.cjs");
 const { airports } = require("../web/performance.js");
 const assets = require("../pages/assets.json");
 
-const preview = "http://127.0.0.1:15315";
+const preview = "http://127.0.0.1:" + Number(process.env.WB_PREVIEW_PORT || 15315);
 const wx = "https://kyushu-wx.yuto24.com/airports/latest.json";
 
 async function legacyServer(t) {
@@ -48,6 +48,35 @@ test("Pages responses match Node for all assets, redirects, errors and methods",
   }
   await compare("/wb/", "POST");
 });
+
+async function checkChartLoading(page) {
+  const rjfm = "**/charts/RJFM.png";
+  const pending = Promise.withResolvers();
+  await page.route(rjfm, async route => {
+    await pending.promise;
+    await route.fulfill({ status: 503, body: "Unavailable" });
+  }, { times: 1 });
+  await page.click('nav [data-go="airport"]');
+  const status = page.locator('.chartPaper [role="status"]');
+  const lane = page.locator("#lanes .lane").first();
+  await page.getByText("空港図を読み込み中…").waitFor();
+  assert.equal(await lane.isVisible(), false);
+  pending.resolve();
+  const failed = page.getByText("空港図を読み込めませんでした。");
+  await failed.waitFor();
+  assert.equal(await lane.isVisible(), false);
+
+  // A successful HTTP response alone does not mean a chart can be drawn.
+  await page.route(rjfm, route => route.fulfill({
+    status: 200, contentType: "image/png", body: "invalid",
+  }), { times: 1 });
+  await page.click('[data-end="dep"]');
+  await failed.waitFor();
+  assert.equal(await lane.isVisible(), false);
+  await page.click('[data-end="dep"]');
+  await lane.waitFor();
+  assert.equal(await status.isVisible(), false);
+}
 
 for (const [name, engine, options] of [
   ["PC", chromium, { viewport: { width: 1440, height: 900 } }],
@@ -137,7 +166,7 @@ for (const [name, engine, options] of [
       await page.selectOption("#flightLeg", n);
       assert.match(await out("landingCg"), /^\d+\.\d$/);
     }
-    await tab("airport");
+    await checkChartLoading(page);
     const lanes = page.locator("#lanes .lane");
     assert.equal(await lanes.count(), 2);
     await page.click("#toggleReverse");
@@ -150,7 +179,10 @@ for (const [name, engine, options] of [
       await tab("input");
       await field("dep").selectOption(code);
       await tab("airport");
-      await page.locator('img[alt="' + code + ' 空港チャート全図"]').evaluate(img => img.decode());
+      await page.locator('img[alt="' + code + ' 空港チャート全図"]').waitFor();
+      const images = page.locator(".mapImage img");
+      assert.equal(await images.count(), code === "RJFT" ? 3 : 1);
+      assert(await images.evaluateAll(list => list.every(img => img.complete && img.naturalWidth > 0)));
     }
     assert.deepEqual(errors, []);
   });
