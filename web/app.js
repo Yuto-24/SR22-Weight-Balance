@@ -78,11 +78,11 @@ function legPlan(n,prev){
   for(let i=0;i<4;i++){
    const id=input['pick'+i];
    if(!id)continue;
+   if((i===1||id!=='once')&&!seatPerson(id,i)){
+    throw Error(i===1?'右前席は教官または未設定を選択してください。':seatNames[i]+' の搭乗者を名簿から選び直してください。');
+   }
    if(!Number(input['seat'+i]))throw Error(seatNames[i]+' の重量を入力するか、空席を選んでください。');
-   if(id===unknown.id)continue;
-   if(i===1&&!roster().some(p=>p.id===id&&p.role==='instructor'))throw Error('右前席は教官または未設定を選択してください。');
-   if(id==='once')continue;
-   if(!prefs.people.some(p=>p.id===id))throw Error(seatNames[i]+' の搭乗者を名簿から選び直してください。');
+   if(id===unknown.id||id==='once')continue;
    if(occupied.has(id))throw Error('同じ搭乗者が複数の席にいます。座席を選び直してください。');
    occupied.add(id);
   }
@@ -202,6 +202,9 @@ for(const n of [1,2,3]){
   for(const reverse of [false,true])flightFields[twyKey(reverse,route)]=null;
  }
 }
+function seatPerson(id,i){
+ return roster().find(p=>p.id===id&&(i!==1||p===unknown||p.role==='instructor'));
+}
 function flightSnapshot(removedId){
  const fields={};
  for(const key of Object.keys(flightFields))fields[key]=data[key]??'';
@@ -210,6 +213,7 @@ function flightSnapshot(removedId){
   const owner=seatOwner(n),id=owner['pick'+i];
   // null inherits the preceding leg, '' explicitly leaves the seat empty.
   if(id==='once'||(removedId&&id===removedId))return {name:owner['name'+i],weight:owner['seat'+i]};
+  if(id&&!seatPerson(id,i))throw Error();
   return id??(n===1?'':null);
  }));
  return JSON.stringify({fields,seats,weather:Kyushu.sources()});
@@ -245,8 +249,8 @@ function readFlight(raw){
   row.forEach((value,i)=>{
    if(value===null&&leg>0)return;
    if(typeof value==='string'){
-    const p=roster().find(person=>person.id===value);
-    if(value&&(!p||(i===1&&p!==unknown&&p.role!=='instructor')))throw Error();
+    const p=seatPerson(value,i);
+    if(value&&!p)throw Error();
     saveSeat(i,value,p?.name??'',p?.weight??0,owners[leg]);
    }else{
     if(i===1||typeof value?.name!=='string'||typeof value.weight!=='string'||/[\r\n]/.test(value.name+value.weight))throw Error();
@@ -311,14 +315,19 @@ function saveFlight(clear=false){
 }
 
 // Rebind an unsaved draft without loading an older flight from storage.
-function refreshMasters(next){
+function refreshMasters(next,redraw=true){
  if(storageError)throw Error();
- const previous=prefs;
- if(JSON.stringify(next)===JSON.stringify(previous))return;
+ if(JSON.stringify(next)===JSON.stringify(prefs))return;
  prefs=next;
- try{readFlight(flightSnapshot())}
- catch(error){prefs=previous;throw error}
- render();
+ Object.assign(data,plane(data.code));
+ for(const owner of [data,overrides[2],overrides[3]])for(let i=0;i<4;i++){
+  const id=owner['pick'+i];
+  if(!id||id==='once')continue;
+  const person=seatPerson(id,i);
+  // Keep an invalid selection visible for correction, but discard its old weight.
+  saveSeat(i,id,person?.name??'',person?.weight??'',owner);
+ }
+ if(redraw)render();
 }
 function savePrefs(next,removedId){
  try{
@@ -1065,6 +1074,11 @@ function go(next,push=true){
  if(next==='takeoff'||next==='landing'){selected=next;next='balance'}
  if(next==='reverse')next='airport';
  if(['list','people'].includes(next))next='settings';
+ if(page==='settings'&&flightError&&!pendingSync){
+  // Master updates were deferred to keep the settings form and unsaved flight intact.
+  try{refreshMasters(loadPrefs(),false)}
+  catch{flightError='フライトは未保存です。名簿・設定の変更を反映できませんでした。'}
+ }
  page=Object.hasOwn(sheets,next)?next:'input';
  editing=null;
  if(pendingSync){

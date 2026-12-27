@@ -290,6 +290,46 @@ test("unsaved inputs survive a master update and use current weights on recovery
   assert.equal(await field(p, "fuel").inputValue(), "54.0");
 });
 
+test("leaving settings refreshes weights without discarding or saving a failed draft", async (t) => {
+  const p = await setup(t);
+  await tab(p, "balance");
+  await field(p, "code").selectOption("71MA");
+  await field(p, "pick0").selectOption("test");
+  await failWrite(p);
+  await tab(p, "settings");
+  const other = await p.context().newPage();
+  await other.goto(url + "?view=settings");
+  await other.click('[data-person="test"]');
+  await other.fill("#personWeight", "145");
+  await other.click("#personForm [type=submit]");
+  await tab(p, "balance");
+  assert.equal(await output(p, "zeroWt"), "2,490.0");
+  assert.equal(await field(p, "fuel").inputValue(), "54.0");
+  assert.match(await p.innerText("#notice"), /保存できません/);
+  assert.equal(await stored(p), null);
+});
+
+test("a removed instructor blocks stale calculations until the unsaved seat is replaced", async (t) => {
+  const p = await setup(t);
+  await tab(p, "balance");
+  await field(p, "code").selectOption("71MA");
+  await field(p, "pick0").selectOption("unknown");
+  await field(p, "pick1").selectOption("test");
+  await failWrite(p);
+  const other = await p.context().newPage();
+  await other.goto(url + "?view=settings");
+  other.once("dialog", (dialog) => dialog.accept());
+  await other.click('[data-delete="test"]');
+  await field(p, "date").fill("2030-02-01");
+  assert.equal(await output(p, "zeroWt"), "—");
+  assert.equal(await output(p, "seatWt1"), "—");
+  assert.equal(await stored(p), null);
+  await field(p, "pick1").selectOption("unknown");
+  await p.reload();
+  assert.equal(await output(p, "zeroWt"), "2,688.0");
+  assert.equal(await field(p, "fuel").inputValue(), "54.0");
+});
+
 test("reset invalidates older failed edits even when the flight key is absent again", async (t) => {
   const p = await setup(t);
   await tab(p, "balance");
