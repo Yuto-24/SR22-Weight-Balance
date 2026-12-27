@@ -55,7 +55,13 @@ test("W&B shows excursions and incomplete rows without certifying a flight", asy
     ["3,450.0", "493.35", "143.0"]);
   assert.match(await message.innerText(), /Takeoff Condition　前方限界を超過/);
   assert.equal(await page.locator(".total.exceeded").count(), 1);
-  const polygon = page.locator("#chart polygon");
+  const reference = page.locator("#chart polygon.figure21");
+  const polygon = page.locator("#chart polygon:not(.figure21)");
+  assert.equal(await reference.count(), 1);
+  assert.equal(await reference.getAttribute("fill"), "none");
+  assert.notEqual(await reference.evaluate(p => getComputedStyle(p).strokeDasharray), "none");
+  assert.equal(await reference.evaluate(p => p.nextElementSibling.matches("polygon:not(.figure21)")), true);
+  const original = await reference.getAttribute("points");
   assert.equal(await polygon.count(), 1);
   assert.equal(await polygon.evaluate(p => getComputedStyle(p).stroke), "rgb(109, 40, 217)");
   assert.equal(await polygon.getAttribute("fill"), "none");
@@ -64,6 +70,9 @@ test("W&B shows excursions and incomplete rows without certifying a flight", asy
   for (const [phase, label, inside] of [["landing", "Landing", true], ["zero", "Z/F", false], ["takeoff", "T.O", false]]) {
     await page.click('[data-phase="' + phase + '"]');
     assert.equal(await page.locator("#envelopeKey").textContent(), label + " Envelope");
+    assert.equal(await reference.count(), Number(phase === "takeoff"));
+    if (phase === "landing") assert.equal(await polygon.getAttribute("points"), original);
+    if (phase === "takeoff") assert.equal(await reference.getAttribute("points"), original);
     assert.equal(await polygon.evaluate(p => {
       const marker = document.querySelector('[data-point="takeoff"]');
       return p.isPointInFill(new DOMPoint(marker.cx.baseVal.value, marker.cy.baseVal.value));

@@ -962,11 +962,14 @@ function draw(rows){
  }
  const weight=rows.find(r=>r.phase===selected)?.weight;
  if(envelopeCache?.phase!==selected||envelopeCache.width!==width||envelopeCache.height!==height||envelopeCache.weight!==weight){
-  const points=Balance.envelope(selected,weight).map(([cg,lb])=>x(cg)+','+y(lb)).join(' ');
-  envelopeCache={phase:selected,width,height,weight,points};
+  const outline=phase=>Balance.envelope(phase,weight).map(([cg,lb])=>x(cg)+','+y(lb)).join(' ');
+  const points=outline(selected);
+  const reference=selected==='takeoff'?outline('landing'):'';
+  envelopeCache={phase:selected,width,height,weight,points,reference};
  }
  $('#envelopeKey').textContent=chartPhases[selected]+' Envelope';
  svg.setAttribute('aria-label',Balance.phases[selected]+'の重心包囲線図　Z/F、T.O、Landing');
+ if(envelopeCache.reference)html+=`<polygon class="figure21" points="${envelopeCache.reference}" fill="none" stroke="var(--slate-500)" stroke-width="1.6" stroke-dasharray="0.5 4" stroke-linecap="round"><title>図2-1</title></polygon>`;
  html+=`<polygon points="${envelopeCache.points}" fill="none" stroke="var(--envelope)" stroke-width="2.5" stroke-linejoin="round"/>`;
  const points=rows.filter(r=>chartPhases[r.phase]&&!offChart(r))
   .map(r=>({label:chartPhases[r.phase],color:'var(--phase-'+r.phase+')',phase:r.phase,x:x(r.cg),y:y(r.weight)}));
