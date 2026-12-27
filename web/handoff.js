@@ -91,11 +91,11 @@ const Handoff = (() => {
       ? "0." + "0".repeat(-point) + digits : digits.padEnd(point, "0"));
   }
 
-  // The caller must supply this flight's explicitly chosen burn. Never derive it from ETE.
-  function inputs(p, burn, performance) {
+  // NavMate #756: the NAV LOG display value already excludes Run up and reserve.
+  function inputs(p, performance) {
     const patch = {
       date: p.flightDate, fuel: String(p.fobUsGal), taxi: p.taxiRunupUsGal ? "yes" : "no",
-      burnMode: "nav", burn, hours: "", minutes: "",
+      burnMode: "nav", burn: String(p.navBofUsGal), hours: "", minutes: "",
       intersection: "通常", oppIntersection: "通常", destTwy: "通常", destOppTwy: "通常",
     };
     for (const [key, a] of [["dep", p.departure], ["dest", p.arrival]]) {

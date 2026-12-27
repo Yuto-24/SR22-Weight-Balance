@@ -364,6 +364,9 @@ function syncLegRequirements(){
  }
 }
 function handoffPreview(p,patch){
+ const used=Balance.fuelUsed(patch);
+ const left=Math.round(+patch.fuel*1e6)-Math.round(used*1e6)-p.taxiRunupUsGal*1e6;
+ if(left<0)throw Error('地上と飛行の消費量が搭載燃料を超えています。');
  const wx=(field,unit='')=>field.value===null?(field.source==='inapplicable'?'対象外':'欠測'):
   esc(field.value)+unit+' <small>'+esc(field.source)+'</small>';
  const column=(a,k)=>[
@@ -383,9 +386,7 @@ function handoffPreview(p,patch){
  </tbody></table>
  <p>風（磁方位）・予報時刻・欠測・対象外は空欄になります。TWY は通常に戻ります。</p>
  <p>FOB <b>${patch.fuel} US gal</b>（地上消費前）　Run up <b>${p.taxiRunupUsGal} US gal</b>　後続レグの残燃料も再計算します。</p>
- <div class="row"><label class="row">今回の NAV B/O（US gal）<input id="trialBurn" inputmode="decimal" autocomplete="off"></label>
- <button id="useBof">候補 ${p.navBofUsGal} を入力</button><small>地上消費を除く</small></div>
- <p id="burnCheck" role="status"></p>
+ <p id="burnCheck">NAV B/O <b>${patch.burn} US gal</b>（NAV LOG 表示値）　着陸時の残燃料 ${left/1e6} US gal</p>
  <p>機体 ${esc(data.code||'未選択')}　搭乗者 ${load?.count??'—'} 人　手荷物 ${load?.weight??'—'} lb（W&amp;B・設定で確認）</p>
  <label class="row"><input type="checkbox" id="checkFlight">最新の飛行条件を確認し、機体・搭乗者・手荷物・設定を変えずに第1レグを置き換える</label>`;
 }
@@ -425,7 +426,7 @@ function openHandoff(){
   if(!bytes){preview.textContent=file.size>64*1024?'64 KiB 以下の JSON を選択してください。':'ファイルを読み込めませんでした。';return}
   try{
    const p=Handoff.decode(bytes);
-   const patch=Handoff.inputs(p,'',RunwayPerformance);
+   const patch=Handoff.inputs(p,RunwayPerformance);
    const move=data.from2!==patch.dest;
    const dayChanged=data.date!==patch.date;
    // The date is shared, and the second departure follows the first arrival.
@@ -438,26 +439,10 @@ function openHandoff(){
     return;
    }
    preview.innerHTML=handoffPreview(p,patch);
-   const burn=find('#trialBurn'),confirmed=find('#checkFlight'),status=find('#burnCheck');
-   function validate(){
-    apply.disabled=true;
-    status.textContent='';
-    patch.burn=burn.value.trim();
-    if(!patch.burn)return;
-    try{
-     const used=Balance.fuelUsed(patch);
-     const left=Math.round(+patch.fuel*1e6)-Math.round(used*1e6)-p.taxiRunupUsGal*1e6;
-     if(left<0)throw Error('地上と飛行の消費量が搭載燃料を超えています。');
-     status.textContent='飛行消費 '+used+' US gal　着陸時の残燃料 '+left/1e6+' US gal';
-     apply.disabled=!confirmed.checked;
-    }catch(e){status.textContent=e.message}
-   }
-   burn.oninput=()=>{confirmed.checked=false;validate()};
-   find('#useBof').onclick=()=>{burn.value=p.navBofUsGal;burn.oninput()};
-   confirmed.onchange=validate;
+   const confirmed=find('#checkFlight');
+   confirmed.onchange=()=>{apply.disabled=!confirmed.checked};
    apply.onclick=()=>{
-    validate();
-    if(apply.disabled)return;
+    if(!confirmed.checked)return;
     for(const k of ['dep','dest'])Kyushu.forget(k);
     if(dayChanged)for(const k of laterRoutes)Kyushu.forget(k);
     if(move){

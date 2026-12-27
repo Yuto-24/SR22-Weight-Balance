@@ -9,10 +9,10 @@ const sample = require("./fixtures/wb-handoff-v1.json");
 const decode = p => Handoff.decode(Buffer.from(JSON.stringify(p)));
 const missing = { value: null, source: "missing" };
 
-test("NavMate v1 maps only supported first-leg inputs, with no implicit BOF", () => {
+test("NavMate v1 maps only supported first-leg inputs, using the NAV LOG display BOF", () => {
   const p = decode(sample);
-  assert.deepEqual(Handoff.inputs(p, "", runways), {
-    date: "2026-09-16", fuel: "90", taxi: "yes", burnMode: "nav", burn: "", hours: "", minutes: "",
+  assert.deepEqual(Handoff.inputs(p, runways), {
+    date: "2026-09-16", fuel: "90", taxi: "yes", burnMode: "nav", burn: "16", hours: "", minutes: "",
     dep: "RJFM", depRWY: "09", depQnh: "2978", depTemp: "26.58969316642026", depWind: "", depTime: "",
     dest: "RJFS", destRWY: "29", destQnh: "", destTemp: "27.507636540633143", destWind: "", destTime: "",
     intersection: "通常", oppIntersection: "通常", destTwy: "通常", destOppTwy: "通常",
@@ -24,12 +24,12 @@ test("NavMate v1 maps only supported first-leg inputs, with no implicit BOF", ()
   p.arrival.qnhInHg.source = "inapplicable";
   p.arrival.runway.value = "29R";
   p.arrival.oatC = missing;
-  const patch = Handoff.inputs(decode(p), "", runways);
+  const patch = Handoff.inputs(decode(p), runways);
   assert.equal(patch.depQnh, "0001");
   assert.equal(patch.depTemp, "-0.00000012");
   for (const k of ["depWind", "destQnh", "destRWY", "destTemp"]) assert.equal(patch[k], "");
   p.arrival.icao = "ZZZZ";
-  assert.throws(() => Handoff.inputs(decode(p), "", runways), /未対応/);
+  assert.throws(() => Handoff.inputs(decode(p), runways), /未対応/);
 });
 
 test("reject malformed bytes, extra or missing keys, ambiguous values, units and sources", () => {
@@ -42,7 +42,7 @@ test("reject malformed bytes, extra or missing keys, ambiguous values, units and
     p => p.people = [], p => p.arrival.id = 1, p => p.departure.oatC.unit = "F",
     p => p.format = "other", p => p.version = "1", p => p.version = 2,
     p => p.fobUsGal = "90", p => p.fobUsGal = 0, p => p.fobUsGal = 201, p => p.fobUsGal = 0.0000001,
-    p => p.navBofUsGal = -1, p => p.navBofUsGal = 16.01, p => p.taxiRunupUsGal = 9,
+    p => p.navBofUsGal = -1, p => p.navBofUsGal = 16.020205, p => p.taxiRunupUsGal = 9,
     p => p.departure.icao = "rjfm", p => p.arrival.runway.value = "37", p => p.arrival.runway.value = 29,
     p => p.departure.qnhInHg.value = 2978, p => p.departure.qnhInHg.value = 29.789,
     p => p.arrival.qnhInHg.source = "manual", p => p.departure.runway.source = "missing",
@@ -62,16 +62,17 @@ test("reject malformed bytes, extra or missing keys, ambiguous values, units and
 test("fractional ETE crosses midnight in JST without becoming forecast time or flight burn", () => {
   const p = decode({...sample, etdJst:"2026-09-16T23:59:59+09:00", eteSeconds:1.001,
     etaUtc:"2026-09-16T15:00:00.001Z", navBofUsGal:0, fobUsGal:92.000001});
-  const patch = Handoff.inputs(p, "0", runways);
+  const patch = Handoff.inputs(p, runways);
   assert.equal(patch.fuel, "92.000001");
   assert.equal(Balance.fuelUsed(patch), 0);
   assert.equal(patch.destTime, "");
 });
 
 test("synthetic Excel W&B rows 14–21 match before display rounding, with Run up deducted once", () => {
-  for (const [taxi, chosen, used, remaining] of [[1.5,"16",16,72.5],[0,"16",16,74],[1.5,"16.020205",16.1,72.4]]) {
-    const p = decode({...sample, taxiRunupUsGal:taxi});
-    const input = Handoff.inputs(p, chosen, runways);
+  for (const [taxi, used, remaining] of [[1.5,16,72.5],[0,16,74],[1.5,16.1,72.4]]) {
+    const p = decode({...sample, navBofUsGal:used, taxiRunupUsGal:taxi});
+    const input = Handoff.inputs(p, runways);
+    assert.equal(input.burn, String(used));
     const result = Balance.calculate({...input, empty:2300, index:318, seat0:150, seat1:0, seat2:0, seat3:0, bagMode:"sheet"});
     assert.equal(result.burn, used);
     assert.equal(result.taxi, taxi ? 9 : 0);

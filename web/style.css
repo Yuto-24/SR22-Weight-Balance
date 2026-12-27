@@ -474,5 +474,4 @@ td :is(input, select, button):focus-visible, td input:not([type=radio]):focus, t
 #preview table { border: solid var(--slate-200); border-width: 1px 0 0 1px; }
 #preview th:first-child { width: 16%; }
 #preview input[type=checkbox] { width: 20px; min-height: 20px; height: 20px; accent-color: var(--brand-900); }
-#trialBurn { width: 130px; }
 #burnCheck { min-height: 1.5em; color: var(--brand-900); }
