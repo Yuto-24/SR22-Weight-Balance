@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { calculate } = require("../web/balance.js");
+const { calculate, envelope } = require("../web/balance.js");
 
 const input = {
   empty: 2400,
@@ -67,7 +67,7 @@ test("invalid and missing inputs cannot silently become zero", () => {
   }
 });
 
-function point(weight, cg, delta = 0, phase = "takeoff") {
+function point(weight, cg, delta = 0, phase = "landing") {
   return pointAtIndex(weight, (weight * cg) / 1000 + delta, phase);
 }
 
@@ -92,7 +92,7 @@ for (const [weight, cg] of [
   [3600, 143.2],
 ]) {
   test(
-    "forward and aft edges at " +
+    "Fig. 2-1 landing edges at " +
       weight +
       " lb including sub-display excursions",
     () => {
@@ -139,17 +139,96 @@ test("the Excel chart edge does not replace the 148.1 in comparison", () => {
 });
 
 test("printed Fig. 6-4 indices can fall on either side of Fig. 2-1", () => {
-  // Probe the printed bounds without treating the table as an operational rule.
+  // The other phases still use the figure, even at a printed weight.
   for (const [weight, min, max, atMin, atMax] of [
     [2700, 375, 400, ["前方限界を超過"], ["後方限界を超過"]],
     [3000, 422, 444, [], []],
     [3450, 494, 511, [], ["後方限界を超過"]],
   ]) {
     for (const delta of [-0.000001, 0, 0.000001]) {
-      assert.deepEqual(pointAtIndex(weight, min + delta).issues, atMin);
-      assert.deepEqual(pointAtIndex(weight, max + delta).issues, atMax);
+      assert.deepEqual(pointAtIndex(weight, min + delta, "landing").issues, atMin);
+      assert.deepEqual(pointAtIndex(weight, max + delta, "landing").issues, atMax);
     }
   }
+});
+
+test("takeoff intersects both bounds before rounding, including between rows", () => {
+  for (const [w, lo, hi] of [
+    [2200, 304, 325.82],
+    [2700, 375.57, 399.87],
+    [3000, 422, 444],
+    [3025, 426, 448],
+    [3025.125, 426.02, 448.02],
+    [3450, 494, 510.945],
+    [3600, 515.52, 533],
+  ]) {
+    for (const offset of [-0.000001, 0, 0.000001]) {
+      assert.deepEqual(pointAtIndex(w, lo + offset).issues, offset < 0 ? ["前方限界を超過"] : []);
+      assert.deepEqual(pointAtIndex(w, hi + offset).issues, offset > 0 ? ["後方限界を超過"] : []);
+    }
+  }
+  for (const phase of ["ramp", "zero", "landing"]) {
+    for (const index of [425.9, 448.001])
+      assert.deepEqual(pointAtIndex(3025, index, phase).issues, []);
+  }
+  for (const w of [2100, 2199.999999, 2200, 2200.000001])
+    assert.deepEqual(point(w, 138.1, 0, "takeoff").issues, w < 2200 ? [] : ["前方限界を超過"]);
+});
+
+test("missing taxi or flight burn leaves only calculable phases", () => {
+  for (const [field, phases] of [["taxi", ["ramp", "zero"]], ["burn", ["ramp", "takeoff", "zero"]]]) {
+    const partial = calculate({ ...input, [field]: "" }, { partial: true });
+    assert.ok(partial.incomplete);
+    assert.deepEqual(partial.rows.map(row => row.phase), phases);
+  }
+});
+
+test("takeoff envelope and decisions agree at all 29 knots and every pound between", () => {
+  const polygon = envelope("takeoff");
+  const top = polygon.findIndex(([, w]) => w === 3600);
+  const forward = new Map(polygon.slice(0, top + 1).map(([cg, w]) => [w, cg]));
+  const aft = new Map(polygon.slice(top + 1).map(([cg, w]) => [w, cg]));
+  const samples = [];
+  for (let w = 2200; w <= 3600; w++) {
+    const lo = Math.ceil(forward.get(w) * w * 1000 - 1e-6);
+    const hi = Math.floor(aft.get(w) * w * 1000 + 1e-6);
+    samples.push([w * 1e6, lo, hi]);
+    for (const [n, expected] of [[lo - 1, ["前方限界を超過"]], [lo, []], [hi, []], [hi + 1, ["後方限界を超過"]]])
+      assert.deepEqual(pointAtIndex(w, n / 1e6).issues, expected, w + " lb, " + n);
+  }
+  // Independent rational calculation, in millionths. See docs/wb-limits.md.
+  const digest = require("node:crypto").createHash("sha256").update(JSON.stringify(samples)).digest("hex");
+  assert.equal(digest, "de335f5cc9110108c56e1e53bb0e206abd91b206ba01922a9f65a15be2c5bb52");
+});
+
+test("drawn segments stay inside the index limits between integer samples", () => {
+  const outline = envelope("takeoff");
+  // With a rising forward CG or falling aft CG, a chord between integer
+  // samples alone would cross the moment limit. Check both directions.
+  for (const [w, bound, forward] of [[3025.5, 426.08, true], [2999.5, 443.93, false]]) {
+    const i = outline.findIndex(([, y], j) => j > 0 && (forward
+      ? outline[j - 1][1] < w && w <= y
+      : outline[j - 1][1] > w && w >= y));
+    assert.ok(i > 0);
+    const [a, from] = outline[i - 1], [b, to] = outline[i];
+    const index = (a + (b - a) * (w - from) / (to - from)) * w / 1000;
+    assert.ok(forward ? index >= bound : index <= bound);
+    assert.ok(Math.abs(index - bound) < 0.00001);
+  }
+});
+
+test("fractional marker weight, table entry step and phase ceilings are drawn explicitly", () => {
+  const w = 3025.125;
+  const outline = envelope("takeoff", w);
+  const edges = outline.filter(([, lb]) => lb === w).map(([cg]) => cg * w / 1000);
+  assert.equal(edges.length, 2);
+  assert.ok(Math.abs(edges[0] - 426.02) < 1e-10);
+  assert.ok(Math.abs(edges[1] - 448.02) < 1e-10);
+  assert.equal(outline[1][1], 2200);
+  assert.equal(outline[2][1], 2200);
+  assert.ok(outline[1][0] < outline[2][0]);
+  assert.equal(Math.max(...envelope("zero").map(([, lb]) => lb)), 3400);
+  assert.equal(Math.max(...envelope("landing").map(([, lb]) => lb)), 3600);
 });
 
 test("fuel burn follows the moment equation across the 2700 lb corner", () => {

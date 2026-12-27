@@ -628,7 +628,7 @@ function help(){
    ['滑走路の方向によって選べる TWY が変わる理由','「通常」を含め、開始位置から使用方向の滑走路末端まで 1,200 m 以上残る候補に限ります。残距離は登録された滑走路長と開始位置の差を 3.3 で割った概算で、公示 TORA との照合は未実施です。']
   ]],
   ['重心・性能表',[
-   ['重心図の記号と後方限界','Z/F は燃料なし、T.O は離陸時、Landing は着陸時の重心です。後方限界には飛行規程 図2-1 の 148.1 in を使います。元の重心図にある 148.2 in とは異なります。'],
+   ['重心図の見方','Z/F は燃料なし、T.O は離陸時、Landing は着陸時の重心です。各行の名称を押すと、その段階の包囲線を紫で表示します。'],
    ['離着陸距離の計算に使う重量','選択中のレグの離陸重量を出発空港、着陸重量を到着空港に使います。距離が「—」のときは、気象条件と W&B、前レグの残燃料を確認してください。'],
    ['P.A.、GND、AIR、TTL の意味','P.A. は空港標高と QNH から求めた気圧高度です。性能表を参照するときだけ 500 ft 単位で切り上げます。GND は地上滑走距離、AIR は空中距離、TTL はその合計です。']
   ]]
@@ -764,7 +764,7 @@ document.addEventListener('click',e=>{
 });
 function wb(){
  const plot=`<div class="chartPlot"><svg id="chart" role="img" aria-label="重心包囲線図　Z/F、T.O、Landing"></svg></div>
- <div class="chartKey row"><span>Envelope</span><span>Max Zero Fuel</span></div>`;
+ <div class="chartKey row"><span id="envelopeKey"></span></div>`;
  return `<div class="layout">
  <section class="main">${reportHead()}${loading()}</section>
  ${panel('Weight and Balance Chart',plot,'','chartPanel')}</div>`;
@@ -942,6 +942,7 @@ document.addEventListener('click',e=>{
   drawDistances();
  }
 });
+let envelopeCache;
 function draw(rows){
  const svg=$('#chart');
  const width=Math.max(260,svg.clientWidth),height=Math.max(280,svg.clientHeight);
@@ -959,9 +960,14 @@ function draw(rows){
   html+=`<path d="M${x(136)} ${y(lb)}H${x(150)}" stroke="${lb%200?'var(--slate-100)':'var(--slate-200)'}"/>`;
   if(lb%200===0)html+=tick(39,y(lb)+4,lb,'end');
  }
- const envelope=Balance.limits.map(([cg,lb])=>x(cg)+','+y(lb)).join(' ');
- html+=`<polygon points="${envelope}" fill="var(--envelope-fill)" fill-opacity=".78" stroke="var(--envelope)" stroke-width="2"/>
-  <path d="M${x(139.1+4.1*7/9)} ${y(3400)}H${x(148.1)}" stroke="var(--amber-700)" stroke-width="1.6" stroke-dasharray="6 4"/>`;
+ const weight=rows.find(r=>r.phase===selected)?.weight;
+ if(envelopeCache?.phase!==selected||envelopeCache.width!==width||envelopeCache.height!==height||envelopeCache.weight!==weight){
+  const points=Balance.envelope(selected,weight).map(([cg,lb])=>x(cg)+','+y(lb)).join(' ');
+  envelopeCache={phase:selected,width,height,weight,points};
+ }
+ $('#envelopeKey').textContent=chartPhases[selected]+' Envelope';
+ svg.setAttribute('aria-label',Balance.phases[selected]+'の重心包囲線図　Z/F、T.O、Landing');
+ html+=`<polygon points="${envelopeCache.points}" fill="none" stroke="var(--envelope)" stroke-width="2.5" stroke-linejoin="round"/>`;
  const points=rows.filter(r=>chartPhases[r.phase]&&!offChart(r))
   .map(r=>({label:chartPhases[r.phase],color:'var(--phase-'+r.phase+')',phase:r.phase,x:x(r.cg),y:y(r.weight)}));
  const z=points.find(p=>p.phase==='zero'),t=points.find(p=>p.phase==='takeoff');

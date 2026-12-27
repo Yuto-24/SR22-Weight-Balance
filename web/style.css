@@ -34,8 +34,7 @@
   --phase-zero: var(--brand-950);
   --phase-takeoff: var(--teal-700);
   --phase-landing: var(--navy-800);
-  --envelope: var(--teal-700);
-  --envelope-fill: var(--teal-50);
+  --envelope: #6d28d9;
   color: var(--ink);
   background: var(--surface);
   font: 14px/1.5 "Noto Sans JP", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", Meiryo, system-ui, sans-serif;
@@ -334,8 +333,7 @@ td :is(input, select, button):focus-visible, td input:not([type=radio]):focus, t
 .chartKey { font-size: 12px; font-weight: 600; color: var(--muted); gap: 16px; }
 .chartPanel .chartKey { padding: 8px 4px 14px; justify-content: center; }
 .chartKey span::before { content: ""; display: inline-block; width: 20px; height: 10px; vertical-align: middle; margin-right: 6px; }
-.chartPanel .chartKey span:first-child::before { background: var(--envelope-fill); border: 1.5px solid var(--envelope); }
-.chartPanel .chartKey span:last-child::before { height: 0; border-top: 2px dashed var(--amber-700); }
+.chartPanel .chartKey span::before { height: 0; border-top: 2.5px solid var(--envelope); }
 
 /* Settings */
 .settingsPage > section { margin-bottom: 30px; }

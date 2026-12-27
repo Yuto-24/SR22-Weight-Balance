@@ -17,10 +17,10 @@ test("W&B shows excursions and incomplete rows without certifying a flight", asy
   const errors = [];
   page.on("pageerror", error => errors.push(error.message));
   await page.route("https://kyushu-wx.yuto24.com/**", route => route.fulfill({ status: 503 }));
-  // With the placeholder seat and default bags, 50 gal gives 3000 lb at 148.1 in.
+  // With the placeholder seat and default bags, 50 gal gives 2900 lb at 148.1 in.
   await page.route("**/aircraft.js", route => route.fulfill({
     contentType: "text/javascript",
-    body: 'const aircraft = [{code: "TEST", empty: 2478, index: 362.619}];',
+    body: 'const aircraft = [{code: "TEST", empty: 2378, index: 347.809}, {code: "DEMO", empty: 2928, index: 411.669}];',
   }));
   await page.goto("http://127.0.0.1:" + server.address().port + "/wb/?view=input");
   const field = key => page.locator('[data-k="' + key + '"]');
@@ -38,7 +38,7 @@ test("W&B shows excursions and incomplete rows without certifying a flight", asy
     await field("fuel").fill(fuel);
     await field("fuel").blur();
     assert.deepEqual(await page.locator(".total.takeoff [data-out]").allTextContents(),
-      ["3,000.0", "444.30", "148.1"]);
+      ["2,900.0", "429.49", "148.1"]);
     const outside = fuel === "50.000001";
     assert.equal(await message.isVisible(), outside);
     assert.equal(await page.locator(".total.takeoff.exceeded").count(), Number(outside));
@@ -47,6 +47,29 @@ test("W&B shows excursions and incomplete rows without certifying a flight", asy
     assert.equal(await page.locator('[data-point="landing"]').count(), 1);
     await checkNoApproval();
   }
+
+  await field("code").selectOption("DEMO");
+  await field("fuel").fill("50");
+  await field("fuel").blur();
+  assert.deepEqual(await page.locator(".total.takeoff [data-out]").allTextContents(),
+    ["3,450.0", "493.35", "143.0"]);
+  assert.match(await message.innerText(), /Takeoff Condition　前方限界を超過/);
+  assert.equal(await page.locator(".total.exceeded").count(), 1);
+  const polygon = page.locator("#chart polygon");
+  assert.equal(await polygon.count(), 1);
+  assert.equal(await polygon.evaluate(p => getComputedStyle(p).stroke), "rgb(109, 40, 217)");
+  assert.equal(await polygon.getAttribute("fill"), "none");
+  assert.doesNotMatch(await page.locator("main").innerText(), /補間|Max Zero Fuel/);
+  // The very same point is outside the takeoff outline but inside the landing outline.
+  for (const [phase, label, inside] of [["landing", "Landing", true], ["zero", "Z/F", false], ["takeoff", "T.O", false]]) {
+    await page.click('[data-phase="' + phase + '"]');
+    assert.equal(await page.locator("#envelopeKey").textContent(), label + " Envelope");
+    assert.equal(await polygon.evaluate(p => {
+      const marker = document.querySelector('[data-point="takeoff"]');
+      return p.isPointInFill(new DOMPoint(marker.cx.baseVal.value, marker.cy.baseVal.value));
+    }), inside);
+  }
+  await checkNoApproval();
 
   await field("fuel").fill("9");
   assert.match(await message.innerText(), /消費量が搭載燃料を超え/);
