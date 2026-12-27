@@ -12,6 +12,7 @@
 !tests/verify_excel.py
 !web/aircraft.js
 !web/kyushu.js
+!web/handoff.js
 !web/performance.js
 !web/charts/
 !web/charts/RJ??.png
@@ -19,3 +20,6 @@
 !Dockerfile
 !.dockerignore
 !compose.yaml
+!tests/fixtures/
+!tests/fixtures/wb-handoff-v1.json
+!tests/handoff.browser.cjs

@@ -1,7 +1,7 @@
 FROM node:22-bookworm-slim
 WORKDIR /app
 COPY server.cjs .
-COPY web/index.html web/style.css web/balance.js web/aircraft.js web/kyushu.js web/performance.js web/app.js ./web/
+COPY web/index.html web/style.css web/balance.js web/aircraft.js web/kyushu.js web/performance.js web/handoff.js web/app.js ./web/
 COPY web/charts/RJ??.png ./web/charts/
 USER node
 EXPOSE 13222
