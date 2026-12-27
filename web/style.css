@@ -286,6 +286,7 @@ td :is(input, select, button):focus-visible, td input:not([type=radio]):focus, t
   --teal-50: #eff8f1;
 }
 
+.envelopeNote { grid-column: 1 / -1; color: var(--muted); font-size: 13px; }
 .main { min-width: 0; }
 .sheetTitle { padding-bottom: 6px; white-space: nowrap; }
 .sheetTitle label { margin-left: auto; }

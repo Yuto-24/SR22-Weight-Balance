@@ -767,7 +767,9 @@ function wb(){
  <div class="chartKey row"><span id="envelopeKey"></span></div>`;
  return `<div class="layout">
  <section class="main">${reportHead()}${loading()}</section>
- ${panel('Weight and Balance Chart',plot,'','chartPanel')}</div>`;
+ ${panel('Weight and Balance Chart',plot,'','chartPanel')}
+ <p class="envelopeNote">離陸時（T.O）の紫線は、2,200〜3,600 lb で飛行規程の図2-1（点線）と図6-4（指数表）の両方を満たす重心範囲を示します。<br>
+ この画面では図6-4の最小・最大指数を線形補間し、重心位置（指数 × 1,000 ÷ 重量）に換算します。分母の重量も変わるため線が曲がり、指数の傾きや限界を決める図が変わる箇所で折れることがあります。</p></div>`;
 }
 let airportRole='dep',showReverse=false;
 function ensureAirport(){

@@ -73,7 +73,12 @@ test("W&B shows excursions and incomplete rows without certifying a flight", asy
   assert.equal(await polygon.count(), 1);
   assert.equal(await polygon.evaluate(p => getComputedStyle(p).stroke), "rgb(109, 40, 217)");
   assert.equal(await polygon.getAttribute("fill"), "none");
-  assert.doesNotMatch(await page.locator("main").innerText(), /補間|Max Zero Fuel/);
+  assert.doesNotMatch(await page.locator(".chartPanel").innerText(), /補間|Max Zero Fuel/);
+  const note = page.locator(".envelopeNote");
+  assert.match(await note.innerText(), /離陸時.*2,200〜3,600 lb.*図2-1.*図6-4/);
+  assert.match(await note.innerText(), /線形補間.*指数 × 1,000 ÷ 重量.*曲が.*折れ/s);
+  const chart = await page.locator(".chartPanel").boundingBox();
+  assert.ok((await note.boundingBox()).y >= chart.y + chart.height);
   // The very same point is outside the takeoff outline but inside the landing outline.
   for (const [phase, label, inside] of [["landing", "Landing", true], ["zero", "Z/F", false], ["takeoff", "T.O", false]]) {
     await page.click('[data-phase="' + phase + '"]');
