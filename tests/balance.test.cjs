@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { calculate, envelope } = require("../web/balance.js");
+const { calculate, envelope, explain } = require("../web/balance.js");
 
 const input = {
   empty: 2400,
@@ -284,4 +284,31 @@ test("balance view separates front and rear occupants from rounded-up baggage", 
     result.rows[3].weight,
     input.empty + result.front + result.rear + result.bag,
   );
+});
+
+test("details use the bracketing indices even when Fig. 2-1 is tighter", () => {
+  for (const [weight, min, max] of [
+    [2200, 304, 326], [2750, 383, 407], [2800, 390, 415], [2850, 398, 422],
+    [3450, 494, 511], [3500, 501, 519], [3600, 515, 533],
+  ]) {
+    const detail = explain(pointAtIndex(weight, min));
+    assert.deepEqual(detail.lower, { weight, min, max });
+    assert.deepEqual(detail.upper, detail.lower);
+    assert.deepEqual(detail.indices, [min, max]);
+  }
+  const { lower, upper, fraction, indices, converted, figure, common } = explain(pointAtIndex(2775.5, 400));
+  assert.deepEqual([lower.weight, upper.weight, fraction], [2750, 2800, 0.51]);
+  assert.deepEqual(indices, [386.57, 411.08]);
+  assert.deepEqual(converted, indices.map(index => index * 1000 / 2775.5));
+  assert.ok(figure[0] > converted[0]);
+  assert.equal(common[0], figure[0]);
+  assert.ok(Math.abs(common[1] - Math.min(figure[1], converted[1])) < 1e-10);
+});
+
+test("details do not extrapolate or apply the takeoff table to other phases", () => {
+  for (const weight of [2099.999999, 3600.000001])
+    assert.deepEqual(explain(pointAtIndex(weight, 400)), {});
+  for (const phase of ["zero", "landing", "ramp"])
+    assert.deepEqual(explain(pointAtIndex(2700, 400, phase)), { figure: [139.1, 148.1] });
+  assert.deepEqual(Object.keys(explain(pointAtIndex(2199.999999, 320))), ["figure"]);
 });

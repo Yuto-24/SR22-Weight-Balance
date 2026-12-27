@@ -764,12 +764,53 @@ document.addEventListener('click',e=>{
 });
 function wb(){
  const plot=`<div class="chartPlot"><svg id="chart" role="img" aria-label="重心包囲線図　Z/F、T.O、Landing"></svg></div>
- <div class="chartKey row"><span id="envelopeKey"></span></div>`;
+ <div class="chartKey row"><span id="envelopeKey"></span><span id="excelKey">旧Excel（比較専用）</span></div>`;
  return `<div class="layout">
  <section class="main">${reportHead()}${loading()}</section>
  ${panel('Weight and Balance Chart',plot,'','chartPanel')}
- <p class="envelopeNote">離陸時（T.O）の紫線は、2,200〜3,600 lb で飛行規程の図2-1（点線）と図6-4（指数表）の両方を満たす重心範囲を示します。<br>
- この画面では図6-4の最小・最大指数を線形補間し、重心位置（指数 × 1,000 ÷ 重量）に換算します。分母の重量も変わるため線が曲がり、指数の傾きや限界を決める図が変わる箇所で折れることがあります。</p></div>`;
+ <details class="envelopeNote"${$('.envelopeNote')?.open?' open':''}>
+ <summary>包囲線と計算の内訳<span id="detailPhase"></span></summary>
+ <div id="balanceDetails"></div>
+ <p>指数はモーメント（lb·in）を 1,000 で割った値です。CG（in）＝指数 × 1,000 ÷ 重量（lb）。内訳は小数第6位までの丸め表示です。判定には表示用に丸める前の重量とモーメントを使い、境界を含めます。</p>
+ <p>このアプリでは離陸時の 2,200〜3,600 lb に限り、図6-4の最小・最大指数をそれぞれ重量で線形補間し、図2-1との共通範囲を紫線で示します。CG への換算では分母の重量も変わるため線が曲がり、指数の傾きや限界を決める図が変わる箇所で折れることがあります。</p>
+ <p>離陸時の灰色点線は旧Excel（後方 148.2 in）との比較専用で、判定には使いません。図2-1の後方限界は 148.1 in です。機体ごとの適用規程・追補は未確認で、運航の可否は判定しません。</p>
+ </details></div>`;
+}
+function balanceDetails(row){
+ $('#detailPhase').textContent=Balance.phases[selected]+'（'+chartPhases[selected]+'）';
+ const body=$('#balanceDetails');
+ if(!row){
+  body.textContent='選択行の計算に必要な入力が不足しているか、入力に誤りがあります。';
+  return;
+ }
+ const {weight,index,cg,issues}=row;
+ const n=value=>value.toLocaleString('en-US',{maximumFractionDigits:6});
+ const {figure,lower,upper,fraction,indices,converted,common}=Balance.explain(row);
+ let html=`<div class="row"><b>重量 ${n(weight)} lb</b><b>指数 ${n(index)}</b><b>CG ${n(cg)} in</b>
+ <strong${issues.length?' class="exceeded"':''}>選択行の判定　${issues.join(' ／ ')||'限界超過なし'}</strong></div>`;
+ if(!figure){
+  html+='<p>図2-1の重量範囲（2,100〜3,600 lb）外のため、限界を外挿しません。</p>';
+ }else if(!common){
+  const reason=selected==='takeoff'?'図6-4の掲載重量未満のため、外挿せず図2-1のみを参照します。':
+   '図6-4は離陸時のみ参照します。'+(selected==='zero'?'燃料なし重量の上限は 3,400 lb です。':'');
+  html+=`<p>図2-1のCG範囲　${n(figure[0])}〜${n(figure[1])} in　${reason}</p>`;
+ }else{
+  const exact=lower.weight===upper.weight;
+  const entry=r=>`<tr><th>${n(r.weight)}</th><td>${r.min}</td><td>${r.max}</td></tr>`;
+  const limits=(name,[min,max])=>`<tr><th>${name}</th><td>${n(min)}</td><td>${n(max)}</td></tr>`;
+  html+=`<div class="limitTables"><div>
+   <table><thead><tr><th>図6-4 重量（lb）</th><th>最小指数</th><th>最大指数</th></tr></thead>
+   <tbody>${entry(lower)}${exact?'':entry(upper)+limits(n(weight)+'（補間）',indices)}</tbody></table>
+   <p>${exact?'掲載重量に一致するため、補間せず掲載値を使います。':
+     '補間率　('+n(weight)+' − '+n(lower.weight)+') ÷ ('+n(upper.weight)+' − '+n(lower.weight)+') ＝ '+n(fraction*100)+'%'}</p>
+   ${exact?'':'<p>補間指数 ＝ 軽い側の指数 ＋（重い側の指数 − 軽い側の指数）× 補間率</p>'}
+   </div><div>
+   <table><thead><tr><th>重心範囲</th><th>前方 CG（in）</th><th>後方 CG（in）</th></tr></thead>
+   <tbody>${limits('図6-4 換算',converted)}${limits('図2-1',figure)}${limits('共通範囲（紫線）',common)}</tbody></table>
+   <p>前方は大きい値、後方は小さい値を採用します。</p>
+   </div></div>`;
+ }
+ body.innerHTML=html;
 }
 let airportRole='dep',showReverse=false;
 function ensureAirport(){
@@ -944,6 +985,8 @@ document.addEventListener('click',e=>{
   drawDistances();
  }
 });
+// W&B and W&B(逆RWY), N11:N16 (in) / O11:O16 (lb). The polygon closes back to row 11.
+const excelOutline=[[137.8,2100],[139.1,2700],[143.2,3600],[148.2,3600],[148.2,2100]];
 let envelopeCache;
 function draw(rows){
  const svg=$('#chart');
@@ -964,14 +1007,15 @@ function draw(rows){
  }
  const weight=rows.find(r=>r.phase===selected)?.weight;
  if(envelopeCache?.phase!==selected||envelopeCache.width!==width||envelopeCache.height!==height||envelopeCache.weight!==weight){
-  const outline=phase=>Balance.envelope(phase,weight).map(([cg,lb])=>x(cg)+','+y(lb)).join(' ');
-  const points=outline(selected);
-  const reference=selected==='takeoff'?outline('landing'):'';
+  const outline=vertices=>vertices.map(([cg,lb])=>x(cg)+','+y(lb)).join(' ');
+  const points=outline(Balance.envelope(selected,weight));
+  const reference=selected==='takeoff'?outline(excelOutline):'';
   envelopeCache={phase:selected,width,height,weight,points,reference};
  }
  $('#envelopeKey').textContent=chartPhases[selected]+' Envelope';
- svg.setAttribute('aria-label',Balance.phases[selected]+'の重心包囲線図　Z/F、T.O、Landing');
- if(envelopeCache.reference)html+=`<polygon class="figure21" points="${envelopeCache.reference}" fill="none" stroke="var(--slate-500)" stroke-width="1.6" stroke-dasharray="0.5 4" stroke-linecap="round"><title>図2-1</title></polygon>`;
+ $('#excelKey').hidden=!envelopeCache.reference;
+ svg.setAttribute('aria-label',Balance.phases[selected]+'の重心包囲線図　Z/F、T.O、Landing'+(envelopeCache.reference?'　点線は旧Excel（比較専用）':''));
+ if(envelopeCache.reference)html+=`<polygon class="excelReference" points="${envelopeCache.reference}" fill="none" stroke="var(--slate-500)" stroke-width="1.6" stroke-dasharray="0.5 4" stroke-linecap="round"><title>旧Excel（比較専用）</title></polygon>`;
  html+=`<polygon points="${envelopeCache.points}" fill="none" stroke="var(--envelope)" stroke-width="2.5" stroke-linejoin="round"/>`;
  const points=rows.filter(r=>chartPhases[r.phase]&&!offChart(r))
   .map(r=>({label:chartPhases[r.phase],color:'var(--phase-'+r.phase+')',phase:r.phase,x:x(r.cg),y:y(r.weight)}));
@@ -1075,6 +1119,7 @@ function update(){
  if($('#chart')){
   for(const el of all('.load input.number'))if(document.activeElement!==el)showNumber(el,false);
   draw(result?.rows??[]);
+  balanceDetails(result?.rows.find(r=>r.phase===selected));
  }
  all('[data-phase]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.phase===selected));
 }

@@ -77,6 +77,44 @@ const Balance = (() => {
     return { min, width, max };
   }
 
+  // Display only. Five endpoints fall inside spans omitted from the checks
+  // because Fig. 2-1 is tighter there. Recover the other entries from the
+  // existing segments, at published weights only.
+  function tableEntry(lb) {
+    const w = BigInt(lb) * scale;
+    const low = momentLimit(w, forwardSegments);
+    const high = momentLimit(w, aftSegments);
+    return {
+      weight: lb,
+      min: low === null ? {2750: 383, 2800: 390, 2850: 398}[lb] : Number(low) / 1e10,
+      max: high === null ? {3450: 511, 3500: 519}[lb] : Number(high) / 1e10,
+    };
+  }
+
+  function explain({ weight, phase }) {
+    const w = BigInt(Math.round(weight * Number(scale)));
+    function cgRange(limit) {
+      return [
+        Number(limit.min) / Number(limit.width * w * 10n),
+        Number(limit.max) / Number(w * 10n),
+      ];
+    }
+    const figure = bounds(w);
+    if (!figure) return {};
+    const detail = { figure: cgRange(figure) };
+    if (phase !== "takeoff" || weight < 2200) return detail;
+    const lower = tableEntry(Math.floor(weight / 50) * 50);
+    const upper = tableEntry(Math.ceil(weight / 50) * 50);
+    const fraction = number(w - BigInt(lower.weight) * scale) / 50;
+    const interpolate = key => lower[key] + fraction * (upper[key] - lower[key]);
+    const indices = [interpolate("min"), interpolate("max")];
+    return {
+      ...detail, lower, upper, fraction, indices,
+      converted: indices.map(index => index * 1000 / weight),
+      common: cgRange(bounds(w, phase)),
+    };
+  }
+
   function envelope(phase, currentWeight) {
     const front = [], aft = [];
     function add(lb, usePhase) {
@@ -227,6 +265,6 @@ const Balance = (() => {
       taxi: taxi===null?undefined:number(taxi),
     };
   }
-  return { calculate, envelope, phases, fuelUsed:data=>number(flightBurn(data)) };
+  return { calculate, envelope, explain, phases, fuelUsed:data=>number(flightBurn(data)) };
 })();
 if (typeof module !== "undefined") module.exports = Balance;
