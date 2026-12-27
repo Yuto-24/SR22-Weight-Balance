@@ -1,6 +1,8 @@
 *
 !.gitignore
 !README.md
+!docs/
+!docs/airport-performance.md
 !web/
 !web/index.html
 !web/style.css
