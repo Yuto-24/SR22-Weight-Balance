@@ -6,7 +6,7 @@ const assert = require("node:assert/strict");
 const { chromium } = require("playwright");
 const { createServer } = require("../server.cjs");
 
-test("W&B shows excursions and incomplete rows without certifying a flight", async (t) => {
+async function openBrowser(t) {
   const server = createServer().listen(0, "127.0.0.1");
   t.after(() => server.close());
   await once(server, "listening");
@@ -17,20 +17,28 @@ test("W&B shows excursions and incomplete rows without certifying a flight", asy
   const errors = [];
   page.on("pageerror", error => errors.push(error.message));
   await page.route("https://kyushu-wx.yuto24.com/**", route => route.fulfill({ status: 503 }));
+  const field = key => page.locator('[data-k="' + key + '"]');
+  async function start() {
+    await page.goto("http://127.0.0.1:" + server.address().port + "/wb/?view=input");
+    await field("taxi").selectOption("no");
+    await field("burn").fill("10");
+    await page.click('nav [data-go="balance"]');
+  }
+  return { page, field, start, errors };
+}
+
+test("W&B shows excursions and incomplete rows without certifying a flight", async (t) => {
+  const { page, field, start, errors } = await openBrowser(t);
   // With the placeholder seat and default bags, 50 gal gives 2900 lb at 148.1 in.
   await page.route("**/aircraft.js", route => route.fulfill({
     contentType: "text/javascript",
     body: 'const aircraft = [{code: "TEST", empty: 2378, index: 347.809}, {code: "DEMO", empty: 2928, index: 411.669}];',
   }));
-  await page.goto("http://127.0.0.1:" + server.address().port + "/wb/?view=input");
-  const field = key => page.locator('[data-k="' + key + '"]');
+  await start();
   const message = page.locator("#inlineMessage");
   async function checkNoApproval() {
     assert.doesNotMatch(await page.locator("main").ariaSnapshot(), /適合|飛行可|運航可|合格|✓|✅/);
   }
-  await field("taxi").selectOption("no");
-  await field("burn").fill("10");
-  await page.click('nav [data-go="balance"]');
   await field("code").selectOption("TEST");
   await field("pick0").selectOption("unknown");
 
@@ -91,5 +99,31 @@ test("W&B shows excursions and incomplete rows without certifying a flight", asy
   assert.match(await message.innerText(), /第1レグ/);
   assert.deepEqual(await page.locator(".total [data-out]").allTextContents(), Array(12).fill("—"));
   await checkNoApproval();
+  assert.deepEqual(errors, []);
+});
+
+test("the bundled fleet places takeoff between the dotted and purple outlines", async (t) => {
+  const { page, field, start, errors } = await openBrowser(t);
+  await start();
+  // Use the app's aircraft.js without intercepting it. Only the load is synthetic.
+  await field("code").selectOption("74MD");
+  await field("pick0").selectOption("unknown");
+  for (const i of [2, 3]) {
+    await field("pick" + i).selectOption("once");
+    await field("seat" + i).fill("255");
+  }
+  for (const [fuel, outside] of [["48", false], ["49", true], ["48", false]]) {
+    await field("fuel").fill(fuel);
+    await field("fuel").blur();
+    const inside = await page.locator("#chart").evaluate(svg => {
+      const marker = svg.querySelector('[data-point="takeoff"]');
+      const point = new DOMPoint(marker.cx.baseVal.value, marker.cy.baseVal.value);
+      return [...svg.querySelectorAll("polygon")].map(p => p.isPointInFill(point));
+    });
+    assert.deepEqual(inside, [true, !outside]);
+    assert.equal(await page.locator(".total.takeoff.exceeded").count(), Number(outside));
+    assert.equal(await page.locator(".total.exceeded").count(), Number(outside));
+    if (outside) assert.match(await page.locator("#inlineMessage").innerText(), /Takeoff Condition　後方限界を超過/);
+  }
   assert.deepEqual(errors, []);
 });
