@@ -11,6 +11,7 @@
 !tests/
 !tests/*.test.cjs
 !tests/airport.browser.cjs
+!tests/flight.browser.cjs
 !tests/verify_excel.py
 !web/aircraft.js
 !web/kyushu.js
