@@ -43,6 +43,8 @@ test("W&B shows excursions and incomplete rows without certifying a flight", asy
     assert.equal(await message.isVisible(), outside);
     assert.equal(await page.locator(".total.takeoff.exceeded").count(), Number(outside));
     if (outside) assert.match(await message.innerText(), /Takeoff Condition　後方限界を超過/);
+    assert.equal(await page.locator('[data-point="takeoff"]').count(), 1);
+    assert.equal(await page.locator('[data-point="landing"]').count(), 1);
     await checkNoApproval();
   }
 
@@ -50,6 +52,7 @@ test("W&B shows excursions and incomplete rows without certifying a flight", asy
   assert.match(await message.innerText(), /消費量が搭載燃料を超え/);
   assert.deepEqual(await page.locator(".total.landing [data-out]").allTextContents(),
     ["—", "—", "—"]);
+  assert.equal(await page.locator('[data-point="takeoff"]').count(), 1);
   assert.equal(await page.locator('[data-point="landing"]').count(), 0);
   await checkNoApproval();
   await page.selectOption("#flightLeg", "2");
