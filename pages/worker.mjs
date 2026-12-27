@@ -23,7 +23,9 @@ export default {
     }
     const url = new URL(request.url);
     if (url.pathname === "/" || url.pathname === "/wb") {
-      const view = url.searchParams.get("view");
+      // Match server.cjs: stop at the second literal "?" before decoding the query.
+      const [, search] = url.search.split("?", 2);
+      const view = new URLSearchParams(search).get("view");
       const Location = "/wb/" + (views.has(view) ? "?view=" + view : "");
       return new Response(null, { status: 302, headers: { ...headers, Location } });
     }

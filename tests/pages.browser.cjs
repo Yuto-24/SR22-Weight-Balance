@@ -38,7 +38,11 @@ test("Pages responses match Node for all assets, redirects, errors and methods",
   }
   for (const root of ["/", "/wb"]) {
     await compare(root);
+    await compare(root + "?view=airport?x=1");
+    await compare(root + "?view=airport%3Fx=1");
+    await compare(root + "?x=1?ignored&view=airport");
     for (const view of ["input", "balance", "airport", "help", "settings", "takeoff", "landing", "other"]) {
+      await compare(root + "?view=" + view);
       await compare(root + "?view=" + view + "&view=input&x=1");
     }
   }
