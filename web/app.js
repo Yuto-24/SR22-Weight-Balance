@@ -764,7 +764,7 @@ document.addEventListener('click',e=>{
 });
 function wb(){
  const plot=`<div class="chartPlot"><svg id="chart" role="img" aria-label="重心包囲線図　Z/F、T.O、Landing"></svg></div>
- <div class="chartKey row"><span id="envelopeKey"></span><span id="excelKey">旧Excel（比較専用）</span></div>`;
+ <div class="chartKey row"><span id="envelopeKey"></span><span id="momentKey">図6-4 モーメント限界（FS換算）</span></div>`;
  return `<div class="layout">
  <section class="main">${reportHead()}${loading()}</section>
  ${panel('Weight and Balance Chart',plot,'','chartPanel')}
@@ -772,8 +772,8 @@ function wb(){
  <summary>包囲線と計算の内訳<span id="detailPhase"></span></summary>
  <div id="balanceDetails"></div>
  <p>指数はモーメント（lb·in）を 1,000 で割った値です。CG（in）＝指数 × 1,000 ÷ 重量（lb）。内訳は小数第6位までの丸め表示です。判定には表示用に丸める前の重量とモーメントを使い、境界を含めます。</p>
- <p>このアプリでは離陸時の 2,200〜3,600 lb に限り、図6-4の最小・最大指数をそれぞれ重量で線形補間し、図2-1との共通範囲を紫線で示します。CG への換算では分母の重量も変わるため線が曲がり、指数の傾きや限界を決める図が変わる箇所で折れることがあります。</p>
- <p>離陸時の灰色点線は旧Excel（後方 148.2 in）との比較専用で、判定には使いません。図2-1の後方限界は 148.1 in です。機体ごとの適用規程・追補は未確認で、運航の可否は判定しません。</p>
+ <p>このアプリでは離陸時の 2,200〜3,600 lb に限り、図6-4の最小・最大指数をそれぞれ重量で線形補間し、図6-4を点線、図2-1を実線で示します。CG への換算では分母の重量も変わるため点線が曲がります。離陸時の判定は両方の限界を満たす共通範囲を用います。</p>
+ <p>図6-4は掲載重量範囲外へ外挿しません。図2-1の後方限界は 148.1 in です。機体ごとの適用規程・追補は未確認です。</p>
  </details></div>`;
 }
 function balanceDetails(row){
@@ -806,7 +806,7 @@ function balanceDetails(row){
    ${exact?'':'<p>補間指数 ＝ 軽い側の指数 ＋（重い側の指数 − 軽い側の指数）× 補間率</p>'}
    </div><div>
    <table><thead><tr><th>重心範囲</th><th>前方 CG（in）</th><th>後方 CG（in）</th></tr></thead>
-   <tbody>${limits('図6-4 換算',converted)}${limits('図2-1',figure)}${limits('共通範囲（紫線）',common)}</tbody></table>
+   <tbody>${limits('図6-4 換算',converted)}${limits('図2-1',figure)}${limits('共通範囲（判定）',common)}</tbody></table>
    <p>前方は大きい値、後方は小さい値を採用します。</p>
    </div></div>`;
  }
@@ -985,8 +985,16 @@ document.addEventListener('click',e=>{
   drawDistances();
  }
 });
-// W&B and W&B(逆RWY), N11:N16 (in) / O11:O16 (lb). The polygon closes back to row 11.
-const excelOutline=[[137.8,2100],[139.1,2700],[143.2,3600],[148.2,3600],[148.2,2100]];
+// Convert the published moment limits to CG only within their tabulated weight range.
+function momentOutline(){
+ const front=[],aft=[];
+ for(let lb=2200;lb<=3600;lb++){
+  const {converted}=Balance.explain({weight:lb,phase:'takeoff'});
+  if(!converted||!converted.every(Number.isFinite))throw Error('moment outline');
+  front.push([converted[0],lb]);aft.push([converted[1],lb]);
+ }
+ return front.concat(aft.reverse());
+}
 let envelopeCache;
 function draw(rows){
  const svg=$('#chart');
@@ -1008,14 +1016,14 @@ function draw(rows){
  const weight=rows.find(r=>r.phase===selected)?.weight;
  if(envelopeCache?.phase!==selected||envelopeCache.width!==width||envelopeCache.height!==height||envelopeCache.weight!==weight){
   const outline=vertices=>vertices.map(([cg,lb])=>x(cg)+','+y(lb)).join(' ');
-  const points=outline(Balance.envelope(selected,weight));
-  const reference=selected==='takeoff'?outline(excelOutline):'';
+  const points=outline(Balance.envelope(selected==='takeoff'?undefined:selected,weight));
+  const reference=selected==='takeoff'?outline(momentOutline()):'';
   envelopeCache={phase:selected,width,height,weight,points,reference};
  }
- $('#envelopeKey').textContent=chartPhases[selected]+' Envelope';
- $('#excelKey').hidden=!envelopeCache.reference;
- svg.setAttribute('aria-label',Balance.phases[selected]+'の重心包囲線図　Z/F、T.O、Landing'+(envelopeCache.reference?'　点線は旧Excel（比較専用）':''));
- if(envelopeCache.reference)html+=`<polygon class="excelReference" points="${envelopeCache.reference}" fill="none" stroke="var(--slate-500)" stroke-width="1.6" stroke-dasharray="0.5 4" stroke-linecap="round"><title>旧Excel（比較専用）</title></polygon>`;
+ $('#envelopeKey').textContent=chartPhases[selected]+' 図2-1 重心限界';
+ $('#momentKey').hidden=!envelopeCache.reference;
+ svg.setAttribute('aria-label',Balance.phases[selected]+'の重心包囲線図　Z/F、T.O、Landing'+(envelopeCache.reference?'　点線は図6-4 モーメント限界（FS換算）':''));
+ if(envelopeCache.reference)html+=`<polygon class="momentReference" points="${envelopeCache.reference}" fill="none" stroke="var(--slate-500)" stroke-width="2" stroke-dasharray="3 4" stroke-linecap="round"><title>図6-4 モーメント限界（FS換算）</title></polygon>`;
  html+=`<polygon points="${envelopeCache.points}" fill="none" stroke="var(--envelope)" stroke-width="2.5" stroke-linejoin="round"/>`;
  const points=rows.filter(r=>chartPhases[r.phase]&&!offChart(r))
   .map(r=>({label:chartPhases[r.phase],color:'var(--phase-'+r.phase+')',phase:r.phase,x:x(r.cg),y:y(r.weight)}));

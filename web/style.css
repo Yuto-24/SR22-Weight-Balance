@@ -345,7 +345,7 @@ td :is(input, select, button):focus-visible, td input:not([type=radio]):focus, t
 .chartPanel .chartKey { padding: 8px 4px 14px; justify-content: center; }
 .chartKey span::before { content: ""; display: inline-block; width: 20px; height: 10px; vertical-align: middle; margin-right: 6px; }
 .chartPanel .chartKey span::before { height: 0; border-top: 2.5px solid var(--envelope); }
-#excelKey::before { border-top: 2px dotted var(--slate-500); }
+#momentKey::before { border-top: 2px dashed var(--slate-500); }
 
 /* Settings */
 .settingsPage > section { margin-bottom: 30px; }

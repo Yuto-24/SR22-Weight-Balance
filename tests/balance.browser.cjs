@@ -70,14 +70,14 @@ test("W&B shows excursions and incomplete rows without certifying a flight", asy
     ["3,450.0", "493.35", "143.0"]);
   assert.match(await message.innerText(), /Takeoff Condition　前方限界を超過/);
   assert.equal(await page.locator(".total.exceeded").count(), 1);
-  const reference = page.locator("#chart polygon.excelReference");
-  const polygon = page.locator("#chart polygon:not(.excelReference)");
+  const reference = page.locator("#chart polygon.momentReference");
+  const polygon = page.locator("#chart polygon:not(.momentReference)");
   assert.equal(await reference.count(), 1);
   assert.equal(await reference.getAttribute("fill"), "none");
   assert.notEqual(await reference.evaluate(p => getComputedStyle(p).strokeDasharray), "none");
-  assert.equal(await reference.evaluate(p => p.nextElementSibling.matches("polygon:not(.excelReference)")), true);
+  assert.equal(await reference.evaluate(p => p.nextElementSibling.matches("polygon:not(.momentReference)")), true);
   const original = await reference.getAttribute("points");
-  // Invert the chart axes to compare the complete closed series with Excel N11:O16.
+  // Invert the chart axes to verify the two independent source envelopes.
   const vertices = p => {
     const { width, height } = p.ownerSVGElement.viewBox.baseVal;
     return Array.from(p.points, ({ x, y }) => [
@@ -85,28 +85,34 @@ test("W&B shows excursions and incomplete rows without certifying a flight", asy
       +(3700 - (y - 26) * 1700 / (height - 72)).toFixed(2),
     ]);
   };
-  const excel = [[137.8, 2100], [139.1, 2700], [143.2, 3600], [148.2, 3600], [148.2, 2100]];
-  assert.deepEqual(await reference.evaluate(vertices), excel);
-  assert.match(await page.locator("#excelKey").innerText(), /旧Excel（比較専用）/);
+  const figure = [[137.8, 2100], [139.1, 2700], [143.2, 3600], [148.1, 3600], [148.1, 2700], [148.1, 2100]];
+  const limits = await reference.evaluate(vertices);
+  assert.equal(limits.length, 2802);
+  assert.deepEqual(limits[0], [138.1818, 2200]);
+  assert.deepEqual(limits.at(-1), [148.1818, 2200]);
+  assert.equal(limits[1400][1], 3600);
+  assert.equal(limits[1401][1], 3600);
+  assert.deepEqual(await polygon.evaluate(vertices), figure);
+  assert.match(await page.locator("#momentKey").innerText(), /図6-4 モーメント限界（FS換算）/);
   assert.equal(await polygon.count(), 1);
   assert.equal(await polygon.evaluate(p => getComputedStyle(p).stroke), "rgb(109, 40, 217)");
   assert.equal(await polygon.getAttribute("fill"), "none");
   assert.doesNotMatch(await page.locator(".chartPanel").innerText(), /補間|Max Zero Fuel/);
-  assert.match(await note.innerText(), /離陸時の 2,200〜3,600 lb.*図6-4.*線形補間.*図2-1.*曲が.*折れ/);
+  assert.match(await note.innerText(), /離陸時の 2,200〜3,600 lb.*図6-4.*線形補間.*図2-1.*曲が.*共通範囲/);
   assert.match(await note.innerText(), /指数 × 1,000 ÷ 重量.*丸める前/);
-  assert.match(await note.innerText(), /旧Excel.*148.2 in.*比較専用.*判定には使いません/);
+  assert.match(await note.innerText(), /図6-4は掲載重量範囲外へ外挿しません.*148.1 in/);
   assert.match(await details.innerText(), /3,450 lb.*493.35.*前方限界を超過.*補間せず/s);
   const chart = await page.locator(".chartPanel").boundingBox();
   assert.ok((await note.boundingBox()).y >= chart.y + chart.height);
-  // The very same point is outside the takeoff outline but inside the landing outline.
-  for (const [phase, label, inside] of [["landing", "Landing", true], ["zero", "Z/F", false], ["takeoff", "T.O", false]]) {
+  // The takeoff point is inside Fig. 2-1 but outside the separate moment envelope.
+  for (const [phase, label, inside] of [["landing", "Landing", true], ["zero", "Z/F", false], ["takeoff", "T.O", true]]) {
     await page.click('[data-phase="' + phase + '"]');
-    assert.equal(await page.locator("#envelopeKey").textContent(), label + " Envelope");
+    assert.equal(await page.locator("#envelopeKey").textContent(), label + " 図2-1 重心限界");
     assert.equal(await reference.count(), Number(phase === "takeoff"));
-    assert.equal(await page.locator("#excelKey").isVisible(), phase === "takeoff");
+    assert.equal(await page.locator("#momentKey").isVisible(), phase === "takeoff");
     assert.equal(await details.locator("table").count(), phase === "takeoff" ? 2 : 0);
     if (phase === "landing") {
-      assert.deepEqual(await polygon.evaluate(vertices), [...excel.slice(0, 3), [148.1, 3600], [148.1, 2700], [148.1, 2100]]);
+      assert.deepEqual(await polygon.evaluate(vertices), figure);
       assert.match(await details.innerText(), /3,390 lb.*図2-1/s);
     }
     if (phase === "zero") assert.match(await details.innerText(), /3,150 lb.*3,400 lb/s);
@@ -156,7 +162,7 @@ test("the bundled fleet places takeoff between the dotted and purple outlines", 
       const point = new DOMPoint(marker.cx.baseVal.value, marker.cy.baseVal.value);
       return [...svg.querySelectorAll("polygon")].map(p => p.isPointInFill(point));
     });
-    assert.deepEqual(inside, [true, !outside]);
+    assert.deepEqual(inside, [!outside, fuel !== "51"]);
     assert.equal(await page.locator(".total.takeoff.exceeded").count(), Number(outside));
     const details = page.locator("#balanceDetails");
     if (fuel === "49") {
@@ -165,11 +171,11 @@ test("the bundled fleet places takeoff between the dotted and purple outlines", 
         rows.map(row => Array.from(row.cells, cell => cell.textContent))), [
         ["3,300", "469", "489"], ["3,350", "477", "496"], ["3,348（補間）", "476.68", "495.72"],
         ["図6-4 換算", "142.377539", "148.064516"], ["図2-1", "142.052", "148.1"],
-        ["共通範囲（紫線）", "142.377539", "148.064516"],
+        ["共通範囲（判定）", "142.377539", "148.064516"],
       ]);
       assert.match(await details.innerText(), /補間率.*96%/);
     } else if (fuel === "51") {
-      // Inside Excel even though the CG also exceeds the Fig. 2-1 aft limit.
+      // Outside both plotted limits.
       assert.match(await details.innerText(), /3,360 lb.*148.105.*後方限界を超過/s);
     } else {
       assert.match(await details.innerText(), /3,342 lb.*限界超過なし/s);
