@@ -58,6 +58,8 @@ test("review, retry and apply NavMate data without restoring stale weather or ov
   await page.check('[data-method="2"][value="nav"]');
   await field("burn2").fill("10");
 
+  const saved = () => page.evaluate(() => localStorage.getItem("sr22.review.flight.v1"));
+  const beforeImport = await saved();
   // A late read must not bring back an earlier file after the user reselects.
   await page.evaluate(() => {
     const read = File.prototype.arrayBuffer;
@@ -86,6 +88,7 @@ test("review, retry and apply NavMate data without restoring stale weather or ov
   await page.getByText(/未対応のバージョン/).waitFor();
   assert.equal(await page.isDisabled("#applyFlight"), true);
   await page.click("#cancelImport");
+  assert.equal(await saved(), beforeImport);
   assert.equal(await field("burn").inputValue(), "25");
   assert.equal(await field("destQnh").inputValue(), "3010");
   await pick({...sample, arrival:{...sample.arrival, icao:"RJFT"}});
@@ -101,7 +104,15 @@ test("review, retry and apply NavMate data without restoring stale weather or ov
   await page.waitForSelector("#checkFlight");
   assert.equal(await page.isChecked("#checkFlight"), false);
   await page.check("#checkFlight");
+  assert.equal(await saved(), beforeImport);
   await page.click("#applyFlight");
+  const stored = JSON.parse(await saved());
+  assert.deepEqual(stored.seats, JSON.parse(beforeImport).seats);
+  assert.equal(stored.weather.dep, undefined);
+  assert.equal(stored.fields.burn, "16");
+  assert.equal(stored.fields.fuel, "90");
+  assert.doesNotMatch(JSON.stringify(stored), /navBofUsGal|etdJst|eteSeconds|navmate\.sr22-flight/);
+  await page.reload();
   for (const [key, value] of Object.entries({
     dep:"RJFM", dest:"RJFS", depRWY:"09", destRWY:"29", depWind:"", destWind:"", destQnh:"",
     depQnh:"2978", depTemp:String(sample.departure.oatC.value), hours:"", minutes:"", taxi:"yes", burn:"16",
@@ -111,6 +122,7 @@ test("review, retry and apply NavMate data without restoring stale weather or ov
   assert.equal(await page.inputValue('[data-wx-time="dep"]'), "");
   assert.equal(await page.innerText('[data-out="loaded2"]'), "72.5");
   assert.equal(await page.innerText('[data-out="remaining2"]'), "62.5");
+  await page.click("#conditions summary");
   await field("destQnh").fill("2992");
   await tab("balance");
   assert.equal(await field("code").inputValue(), "TEST");
@@ -126,10 +138,11 @@ test("review, retry and apply NavMate data without restoring stale weather or ov
   assert.match(await page.innerText("#burnCheck"), /NAV B\/O 16 US gal.*残燃料 74 US gal/);
   await page.check("#checkFlight");
   await page.click("#applyFlight");
+  await page.reload();
   assert.equal(await field("taxi").inputValue(), "no");
   assert.equal(await page.innerText('[data-out="loaded2"]'), "74.0");
   assert.equal(await field("destQnh").inputValue(), "");
   assert.equal(page.url(), base+"?view=input");
-  assert.deepEqual(external, ["https://kyushu-wx.yuto24.com/airports/latest.json"]);
+  assert.deepEqual(external, Array(3).fill("https://kyushu-wx.yuto24.com/airports/latest.json"));
   assert.deepEqual(errors, []);
 });

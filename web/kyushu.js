@@ -36,6 +36,26 @@ const Kyushu = (() => {
   }
   const targets=Object.keys(routes);
   const applied=new Map(),undo=new Map();
+  // Preserve which fields still belong to a forecast, without caching the feed.
+  function sources(){
+    return Object.fromEntries(Array.from(applied,([route,entry])=>
+      [route,{...entry,edited:[...entry.edited]}]));
+  }
+  function restoreSources(input,saved){
+    if(!saved||typeof saved!=="object"||Array.isArray(saved))throw Error();
+    const entries=[];
+    for(const route of targets){
+      const time=input[route+"Time"],entry=saved[route];
+      if(!time&&!entry)continue;
+      const keys=routes[route].slice(1);
+      if(!hours.includes(time)||!Object.hasOwn(names,input[route])||
+        entry?.time!==time||entry.code!==input[route]||!input.date||entry.date!==input.date||
+        !RunwayPerformance.directions(entry.code).includes(entry.rwy)||
+        !Array.isArray(entry.edited)||entry.edited.some(key=>!keys.includes(key)))throw Error();
+      entries.push([route,{...entry,edited:new Set(entry.edited)}]);
+    }
+    for(const [route,entry] of entries)applied.set(route,entry);
+  }
   let status="idle", message="", records=new Map(), date="", controller;
   function invalidate(k){
     for(const route of targets)if(k==="date"||routes[route].includes(k))undo.delete(route);
@@ -138,7 +158,7 @@ const Kyushu = (() => {
     const r=info(route)?null:records.get(code+":"+time);
     const keys=routes[route].slice(1);
     undo.set(route,{time:data[route+"Time"]||"",entry:applied.get(route),values:keys.map(k=>data[k])});
-    data[route+"Time"]=time;
+    data[route+"Time"]=r?time:"";
     if(!r){
       const prev=applied.get(route);
       applied.delete(route);
@@ -155,7 +175,7 @@ const Kyushu = (() => {
       const el=document.querySelector('[data-k="'+key+'"]');
       if(el)el.value=values[i]??"";
     });
-    update();draw();
+    update();draw();saveFlight();
     document.querySelector('[data-wx-time="'+route+'"]')?.focus({preventScroll:true});
   }
   function changed(key){
@@ -195,6 +215,6 @@ const Kyushu = (() => {
     document.addEventListener('visibilitychange',()=>{if(!document.hidden)mounted()});
     setInterval(()=>{if(!document.hidden&&status==='ready'&&day()!==date)mounted()},60000);
   }
-  return {day,parse,block,mounted,changed,forget,fields:route=>routes[route],reset:()=>{applied.clear();undo.clear()}};
+  return {day,parse,block,mounted,changed,forget,sources,restoreSources,fields:route=>routes[route],reset:()=>{applied.clear();undo.clear()}};
 })();
 if(typeof module!=="undefined")module.exports=Kyushu;

@@ -49,8 +49,8 @@ const routeLabel=n=>endpoints(n).some(k=>data[k])?legLabel(n):'';
 const activeKey=(key,n=activeLeg)=>n>1&&['taxi','burnMode','burn','hours','minutes','ac','flaps'].includes(key)?(key==='taxi'?'run':key)+n:key;
 const seatOwner=n=>n===1?data:overrides[n];
 const usesFront=id=>legs.slice(1).some(l=>l.input.pick1===id);
-function saveSeat(i,pick,name,weight){
- Object.assign(seatOwner(activeLeg),{['pick'+i]:pick,['name'+i]:name,['seat'+i]:weight});
+function saveSeat(i,pick,name,weight,owner=seatOwner(activeLeg)){
+ Object.assign(owner,{['pick'+i]:pick,['name'+i]:name,['seat'+i]:weight});
 }
 function syncPerson(id,person){
  for(const obj of [data,overrides[2],overrides[3]])for(let i=0;i<4;i++){
@@ -78,11 +78,11 @@ function legPlan(n,prev){
   for(let i=0;i<4;i++){
    const id=input['pick'+i];
    if(!id)continue;
+   if((i===1||id!=='once')&&!seatPerson(id,i)){
+    throw Error(i===1?'右前席は教官または未設定を選択してください。':seatNames[i]+' の搭乗者を名簿から選び直してください。');
+   }
    if(!Number(input['seat'+i]))throw Error(seatNames[i]+' の重量を入力するか、空席を選んでください。');
-   if(id===unknown.id)continue;
-   if(i===1&&!roster().some(p=>p.id===id&&p.role==='instructor'))throw Error('右前席は教官または未設定を選択してください。');
-   if(id==='once')continue;
-   if(!prefs.people.some(p=>p.id===id))throw Error(seatNames[i]+' の搭乗者を名簿から選び直してください。');
+   if(id===unknown.id||id==='once')continue;
    if(occupied.has(id))throw Error('同じ搭乗者が複数の席にいます。座席を選び直してください。');
    occupied.add(id);
   }
@@ -182,14 +182,177 @@ function newFlight(){
   intersection:'通常',oppIntersection:'通常'
  };
 }
-let data=newFlight();
-function savePrefs(next){
+let data;
+// Store only editable fields. Rebuild master references, carried departures,
+// seat inheritance and calculated values before the first render.
+const flightKey='sr22.review.flight.v1';
+const resetKey=flightKey+'.reset';
+let savedFlight,resetId,flightError='',pendingSync=false;
+function flightUnchanged(){
+ return !pendingSync&&savedFlight!==undefined&&localStorage.getItem(resetKey)===resetId&&localStorage.getItem(flightKey)===savedFlight;
+}
+const flightFields={date:null,code:aircraft.map(a=>a.code),fuel:null,dep:airports,dest:airports,to2:airports,to3:airports};
+for(const n of [1,2,3]){
+ for(const [key,options] of Object.entries({
+  taxi:['yes','no'],burnMode:['nav','time'],burn:null,hours:null,minutes:null,ac:['ON','OFF'],flaps:['100%','50%','0%']
+ }))flightFields[activeKey(key,n)]=options;
+ for(const route of endpoints(n)){
+  for(const key of Kyushu.fields(route).slice(1))flightFields[key]=null;
+  flightFields[route+'Time']=null;
+  for(const reverse of [false,true])flightFields[twyKey(reverse,route)]=null;
+ }
+}
+function seatPerson(id,i){
+ return roster().find(p=>p.id===id&&(i!==1||p===unknown||p.role==='instructor'));
+}
+function flightSnapshot(removedId){
+ const fields={};
+ for(const key of Object.keys(flightFields))fields[key]=data[key]??'';
+ for(const n of [2,3])fields['burnMode'+n]=legs[n].input.burnMode;
+ const seats=[1,2,3].map(n=>seatNames.map((_,i)=>{
+  const owner=seatOwner(n),id=owner['pick'+i];
+  // null inherits the preceding leg, '' explicitly leaves the seat empty.
+  if(id==='once'||(removedId&&id===removedId))return {name:owner['name'+i],weight:owner['seat'+i]};
+  if(id&&!seatPerson(id,i))throw Error();
+  return id??(n===1?'':null);
+ }));
+ return JSON.stringify({fields,seats,weather:Kyushu.sources()});
+}
+function readFlight(raw){
+ const {fields,seats,weather}=JSON.parse(raw);
+ const next={};
+ for(const [key,options] of Object.entries(flightFields)){
+  const value=fields[key];
+  if(typeof value!=='string'||/[\r\n]/.test(value)||(value&&options&&!options.includes(value)))throw Error();
+  next[key]=value;
+ }
+ const date=document.createElement('input');
+ date.type='date';date.value=next.date;
+ if(date.value!==next.date)throw Error();
+ next.from2=next.dest;next.from3=next.to2;
+ for(const n of [1,2,3]){
+  if(!next[activeKey('burnMode',n)])throw Error();
+  for(const route of endpoints(n)){
+   const code=next[route],rwy=next[Kyushu.fields(route)[1]];
+   if(rwy&&!directions(code).includes(rwy))throw Error();
+   for(const reverse of [false,true]){
+    const choice=next[twyKey(reverse,route)];
+    if(choice&&choice!=='通常'&&!intersections[code]?.includes(choice))throw Error();
+   }
+  }
+ }
+ Object.assign(next,plane(next.code));
+ if(!Array.isArray(seats)||seats.length!==3)throw Error();
+ const owners=[next,{},{}];
+ seats.forEach((row,leg)=>{
+  if(!Array.isArray(row)||row.length!==4)throw Error();
+  row.forEach((value,i)=>{
+   if(value===null&&leg>0)return;
+   if(typeof value==='string'){
+    const p=seatPerson(value,i);
+    if(value&&!p)throw Error();
+    saveSeat(i,value,p?.name??'',p?.weight??0,owners[leg]);
+   }else{
+    if(i===1||typeof value?.name!=='string'||typeof value.weight!=='string'||/[\r\n]/.test(value.name+value.weight))throw Error();
+    saveSeat(i,'once',value.name,value.weight,owners[leg]);
+   }
+  });
+ });
+ Kyushu.restoreSources(next,weather);
+ data=next;overrides=[null,null,owners[1],owners[2]];
+}
+function loadFlight(){
+ pendingSync=false;
+ data=newFlight();overrides=[null,null,{},{}];Kyushu.reset();
+ flightError='';
+ try{
+  savedFlight=undefined;
+  resetId=localStorage.getItem(resetKey);
+  savedFlight=localStorage.getItem(flightKey);
+  if(savedFlight!==null&&!storageError)readFlight(savedFlight);
+ }catch{flightError='保存されたフライトを復元できませんでした。'}
+}
+function showStorageStatus(){
+ $('#notice').textContent=storageError||flightError;
+ $('#notice').hidden=!(storageError||flightError);
+}
+function saveFlight(clear=false){
+ try{
+  if(savedFlight===undefined||(!clear&&storageError))throw Error();
+  if(!flightUnchanged()){
+   flightError='別の画面で保存内容が変わりました。再読み込みしてください。';
+   return false;
+  }
+  if(clear){
+   // A failed write can also leave the flight key absent. Invalidate old tabs
+   // even if the key is absent both before and after an explicit reset.
+   const id=String(Date.now())+'-'+Math.random();
+   localStorage.setItem(resetKey,id);
+   resetId=id;
+   localStorage.removeItem(flightKey);
+   savedFlight=null;
+  }else{
+   refreshMasters(loadPrefs());
+   const next=flightSnapshot();
+   try{localStorage.setItem(flightKey,next)}
+   catch{
+    // A failed replacement must not bring back older inputs on the next visit.
+    if(flightUnchanged()){
+     localStorage.removeItem(flightKey);
+     savedFlight=null;
+    }
+    flightError='フライトを保存できませんでした。再読み込みすると入力が失われます。';
+    return false;
+   }
+   savedFlight=next;
+  }
+  flightError='';
+  return true;
+ }catch{
+  flightError=clear?'保存されたフライトを初期化できませんでした。':'フライトを保存できませんでした。以前の入力が残っている可能性があります。';
+  return false;
+ }finally{showStorageStatus()}
+}
+
+// Rebind an unsaved draft without loading an older flight from storage.
+function refreshMasters(next,redraw=true){
+ if(storageError)throw Error();
+ if(JSON.stringify(next)===JSON.stringify(prefs))return;
+ prefs=next;
+ Object.assign(data,plane(data.code));
+ for(const owner of [data,overrides[2],overrides[3]])for(let i=0;i<4;i++){
+  const id=owner['pick'+i];
+  if(!id||id==='once')continue;
+  const person=seatPerson(id,i);
+  // Keep an invalid selection visible for correction, but discard its old weight.
+  saveSeat(i,id,person?.name??'',person?.weight??'',owner);
+ }
+ if(redraw)render();
+}
+function savePrefs(next,removedId){
  try{
   if(storageError)throw Error();
-  if(JSON.stringify(loadPrefs())!==JSON.stringify(prefs)||storageError){
+  const rosterChanged=JSON.stringify(next.people)!==JSON.stringify(prefs.people);
+  if(JSON.stringify(loadPrefs())!==JSON.stringify(prefs)||storageError||(rosterChanged&&!flightUnchanged())){
    alert('別の画面で保存内容が変わりました。再読み込みしてから編集してください。');return false;
   }
-  localStorage.setItem(storeKey,JSON.stringify(next));
+  // Convert occupied seats first. If that write fails, the roster is untouched.
+  const assigned=removedId&&legs.slice(1).some(l=>seatNames.some((_,i)=>l.input['pick'+i]===removedId));
+  const prior=savedFlight;
+  if(assigned){
+   const converted=flightSnapshot(removedId);
+   localStorage.setItem(flightKey,converted);
+   savedFlight=converted;
+  }
+  try{localStorage.setItem(storeKey,JSON.stringify(next))}
+  catch(error){
+   if(assigned&&flightUnchanged()){
+    if(prior===null)localStorage.removeItem(flightKey);
+    else localStorage.setItem(flightKey,prior);
+    savedFlight=prior;
+   }
+   throw error;
+  }
   prefs=next;
   return true;
  }catch{alert('保存できませんでした。ブラウザの保存設定を確認してください。');return false}
@@ -435,7 +598,7 @@ function openHandoff(){
     data[k+'Time']||Kyushu.fields(k).slice(1).some(key=>data[key])||
     ['Twy','OppTwy'].some(suffix=>data[k+suffix]&&data[k+suffix]!=='通常'));
    if((dayChanged||move)&&later){
-    preview.textContent='飛行日または第2レグの出発地が変わります。後続レグの入力を保護するため、別のタブで読み込んでください。';
+    preview.textContent='飛行日または第2レグの出発地が変わります。後続レグの入力を保護するため、反映できません。';
     return;
    }
    preview.innerHTML=handoffPreview(p,patch);
@@ -454,6 +617,7 @@ function openHandoff(){
     dialog.close();
     setLeg(1);
     render();
+    saveFlight();
     $('#conditions').open=true;
     $('#leg1').focus();
    };
@@ -558,7 +722,7 @@ function help(){
   ['フライト',[
    ['次のレグに引き継ぐ項目','前のレグの到着空港が次の出発空港になります。機体と座席は引き継ぎ、着陸時の残燃料を次の搭載量に使います。途中給油は含みません。座席の変更は次にその席を変えるまで有効です。'],
    ['NAV B/O と FLT TIME の使い分け','消費量が分かるときは NAV B/O、飛行時間から求めるときは FLT TIME を選びます。FLT TIME は毎時 16.5 US gal で換算します。どちらも各レグで 0.1 US gal 単位に切り上げ、その量を残燃料と着陸時の重量・重心の計算に使います。'],
-   ['再読み込み後に残るデータ','フライトの入力内容は消えます。名簿・機体表・荷物の標準重量・燃料初期値・滑走路勾配はこのブラウザに残ります。名簿や機体表の変更は使用中のレグにも、燃料初期値の変更は次のフライトから反映されます。','設定']
+   ['再読み込み後に残るデータ','フライトの入力内容は「新しいフライト」を始めるまで、タブを閉じてもこのブラウザに残ります。名簿・機体表・荷物の標準重量・燃料初期値・滑走路勾配はこのブラウザに残ります。名簿や機体表の変更は使用中のレグにも、燃料初期値の変更は次のフライトから反映されます。','設定']
   ]],
   ['気象・滑走路',[
    ['空港の予報が表示されない','飛行日と予報の対象日を確認してください。対象外の空港や欠測時は、INPUT の「気象・滑走路」で手入力できます。時刻は日本時間です。'],
@@ -689,7 +853,7 @@ document.addEventListener('click',e=>{
  if(b.dataset.delete&&usesFront(b.dataset.delete))return alert('右前席の割り当てを解除してから削除してください。');
  if(b.dataset.delete&&confirm('この搭乗者をリストから削除しますか？ 今回の座席入力は残ります。')){
   const next={...prefs,people:prefs.people.filter(p=>p.id!==b.dataset.delete)};
-  if(savePrefs(next)){
+  if(savePrefs(next,b.dataset.delete)){
    syncPerson(b.dataset.delete,null);
    calculateTrip();
    $('#peopleRows').innerHTML=peopleRows();
@@ -754,6 +918,17 @@ function airportPage(){
  <details class="taxiReference"><summary>Intersection Departure　TWY 別の開始位置</summary><div id="twyMatrix"></div></details>
  </section>`;
 }
+async function showAirportChart(map,status){
+ // Keep each render's elements together, even if the airport changes while decoding.
+ try{
+  await Promise.all([...map.querySelectorAll('img')].map(img=>img.decode()));
+ }catch{
+  status.textContent='空港図を読み込めませんでした。';
+  return;
+ }
+ status.hidden=true;
+ map.hidden=false;
+}
 function refreshAirport(){
  if(!$('#airportBody'))return;
  if(!selectedRunway(airportRole))showReverse=false;
@@ -766,7 +941,9 @@ function refreshAirport(){
  </div>`;
  $('#airportBody').innerHTML=`
  <div class="airportGrid">
- <div class="chartPaper"><div class="mapImage${code==='RJFT'?' kumamoto':''}" style="--ratio:${code==='RJFK'?1.711:code==='RJFT'?1.615:1.425};--rwy-y:${y}%">
+ <div class="chartPaper">
+ <span role="status">空港図を読み込み中…</span>
+ <div hidden class="mapImage${code==='RJFT'?' kumamoto':''}" style="--ratio:${code==='RJFK'?1.711:code==='RJFT'?1.615:1.425};--rwy-y:${y}%">
  <img alt="${code} 空港チャート全図" src="charts/${code}.png">
  ${code==='RJFT'?'<img class="runwayPlan" src="charts/RJFT.png" alt=""><img class="slopeProfile" src="charts/RJFT.png" alt="">':''}
  <div id="lanes" style="left:${x1}%;width:${x2-x1}%"></div></div></div>
@@ -791,6 +968,7 @@ function refreshAirport(){
  <div class="perfHeading row between"><h2>Take Off and Landing Data</h2>
  <span>Air Conditioner ${esc(current.ac||'—')}　Flaps ${esc(airportRole===endpoints(activeLeg)[1]?current.flaps||'—':'100%')}</span></div>
  <div id="performance"></div>`;
+ showAirportChart($('.mapImage'),$('.chartPaper [role="status"]'));
  for(const el of all('.airportControls select'))el.required=!el.disabled;
  const dirs=[left,right];
  $('#twyMatrix').innerHTML='<table><thead><tr><th>TWY</th>'+dirs.map(r=>'<th>RWY '+r+' · ft</th>').join('')+'</tr></thead><tbody>'+
@@ -953,8 +1131,7 @@ function update(){
  if(page==='input')syncLegRequirements();
  let message=plan.error?'第'+plan.source+'レグ　'+plan.error:
  [ ...result.warnings,...result.rows.flatMap(r=>r.issues.map(t=>phases[r.phase]+'　'+t))].join(' ／ ');
- $('#notice').textContent=storageError;
- $('#notice').hidden=!storageError;
+ showStorageStatus();
  if($('#inlineMessage')){
   $('#inlineMessage').textContent=message;
   $('#inlineMessage').hidden=!message;
@@ -1013,16 +1190,24 @@ function go(next,push=true){
  if(next==='takeoff'||next==='landing'){selected=next;next='balance'}
  if(next==='reverse')next='airport';
  if(['list','people'].includes(next))next='settings';
+ if(page==='settings'&&flightError&&!pendingSync){
+  // Master updates were deferred to keep the settings form and unsaved flight intact.
+  try{refreshMasters(loadPrefs(),false)}
+  catch{flightError='フライトは未保存です。名簿・設定の変更を反映できませんでした。'}
+ }
  page=Object.hasOwn(sheets,next)?next:'input';
  editing=null;
+ if(pendingSync){
+  prefs=loadPrefs();
+  loadFlight();
+ }
  if(push&&location.protocol!=='file:')history.pushState(null,'',location.pathname+'?view='+page);
  render();
  window.scrollTo(0,0);
  $('nav [aria-pressed=true]').scrollIntoView({block:'nearest',inline:'nearest'});
 }
-document.addEventListener('input',e=>{
+function editFlight(e){
  const k=e.target.dataset.k;
- if(!k)return;
  if(k.startsWith('pick')){chooseSeat(k,e.target.value);return}
  if(k==='code'){Object.assign(data,plane(e.target.value));update();return}
  if(/^(seat|name)[0-3]$/.test(k)){
@@ -1049,13 +1234,18 @@ document.addEventListener('input',e=>{
  }
  all('[data-k="'+k+'"]').forEach(el=>{if(el!==e.target)el.value=e.target.value});
  update();
+}
+document.addEventListener('input',e=>{
+ if(!e.target.dataset.k)return;
+ editFlight(e);
+ saveFlight();
 });
 document.addEventListener('click',e=>{
  const b=e.target.closest('button');
  if(!b)return;
  if(b.id==='handoff'){openHandoff();return}
  if(b.dataset.legLink){setLeg(Number(b.dataset.legLink));go('balance');return}
- if(b.id==='inheritSeats'){overrides[activeLeg]={};render();return}
+ if(b.id==='inheritSeats'){overrides[activeLeg]={};render();saveFlight();return}
  const {go:target,phase}=b.dataset;
  if(target){
   go(target);
@@ -1069,9 +1259,9 @@ document.addEventListener('click',e=>{
  if(phase){selected=phase;update()}
 
  if(b.id==='clear'&&confirm('新しいフライトを始めますか？ 保存済みの設定は残ります。')){
-  Kyushu.reset();
-  data=newFlight();
-  activeLeg=1;overrides=[null,null,{},{}];airportRole='dep';showReverse=false;selected='takeoff';
+  if(!saveFlight(true))return;
+  loadFlight();
+  activeLeg=1;airportRole='dep';showReverse=false;selected='takeoff';
   go('input');
  }
 });
@@ -1079,7 +1269,7 @@ document.addEventListener('change',e=>{
  if(e.target.dataset.method){
   const n=Number(e.target.dataset.method);
   data[activeKey('burnMode',n)]=e.target.value;
-  update();
+  update();saveFlight();
  }
  if(e.target.id==='flightLeg'){setLeg(Number(e.target.value));render()}
 });
@@ -1096,4 +1286,32 @@ function fitWorkbook(){
 }
 fitWorkbook();
 window.addEventListener('resize',fitWorkbook);
+// Refresh a clean tab after another tab changes or clears the flight.
+// Never replace unsaved edits or a settings form in progress.
+function syncFlight(){
+ if(pendingSync||storageError)return;
+ try{
+  const nextPrefs=loadPrefs();
+  if(flightError){
+   if(page!=='settings')refreshMasters(nextPrefs);
+   return;
+  }
+  if(!storageError&&flightUnchanged()&&JSON.stringify(nextPrefs)===JSON.stringify(prefs))return;
+  if(page==='settings'){
+   pendingSync=true;
+   flightError='別の画面で保存内容が変わりました。再読み込みしてください。';
+   showStorageStatus();
+   return;
+  }
+  prefs=nextPrefs;
+  loadFlight();
+  render();
+ }catch{
+  flightError='保存されたフライトを復元できませんでした。';
+  showStorageStatus();
+ }
+}
+window.addEventListener('storage',e=>{if([storeKey,flightKey,resetKey,null].includes(e.key))syncFlight()});
+window.addEventListener('pageshow',e=>{if(e.persisted)syncFlight()});
+loadFlight();
 restore();

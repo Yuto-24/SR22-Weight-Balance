@@ -81,3 +81,31 @@ test("missing inputs or unsupported performance rows leave no distance", () => {
     assert.ok(row.reason);
   }
 });
+
+// Characterize the current table selection, not approved operating limits.
+test("takeoff uses the next altitude and temperature cells and switches above 2,900 lb", () => {
+  const calm = { ...conditions, pa: 0, temp: "0", wind: "00000", ac: "OFF", weight: 2900 };
+  for (const [change, total] of [
+    [{ pa: -500 }, null], [{ pa: -499 }, 971], [{ temp: "-1" }, 971],
+    [{}, 971], [{ pa: 1 }, 1019], [{ temp: "0.1" }, 1007],
+    [{ pa: 2000, temp: "40" }, 1541], [{ temp: "40.1" }, null],
+    [{ weight: 2900.1 }, 1680],
+  ]) {
+    assert.equal(performanceDistances({ ...calm, ...change }, false, false, 0).total,
+      total, JSON.stringify(change));
+  }
+});
+
+test("wind limits depend on phase, endpoint and runway direction", () => {
+  const distance = (wind, landing, reverse, arrival = true) =>
+    performanceDistances({ ...conditions, wind, arrival }, landing, reverse, 0).total;
+  assert.ok(distance("27035", true, false) > 0);
+  assert.equal(distance("27036", true, false), null);
+  assert.ok(distance("27036", false, false) > 0);
+  assert.ok(distance("27036", true, true) > 0);
+  assert.ok(distance("27036", true, false, false) > 0);
+  // TTL at 20°C and 0 ft is 1,933 ft before wind and air conditioning.
+  const capped = Math.ceil(1933 * 1.5) + 150;
+  for (const wind of ["27010", "27011"]) assert.equal(distance(wind, false, true), capped);
+  assert.ok(distance("27010", true, true) < distance("27011", true, true));
+});

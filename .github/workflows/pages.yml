@@ -1,0 +1,33 @@
+name: Static delivery checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      WRANGLER_SEND_METRICS: "false"
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm run build
+      - run: npm test
+      - run: npx playwright install --with-deps chromium webkit
+      - name: Compare Node and local Pages, then exercise both browsers
+        run: |
+          npm run preview > "$RUNNER_TEMP/pages.log" 2>&1 &
+          curl -fsS --retry-connrefused --retry 8 --retry-delay 1 \
+            -o /dev/null http://127.0.0.1:15315/wb/ || { cat "$RUNNER_TEMP/pages.log"; exit 1; }
+          npm run test:browser

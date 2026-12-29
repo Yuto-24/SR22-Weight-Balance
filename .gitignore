@@ -1,6 +1,8 @@
 *
 !.gitignore
 !README.md
+!docs/
+!docs/airport-performance.md
 !web/
 !web/index.html
 !web/style.css
@@ -9,6 +11,7 @@
 !tests/
 !tests/*.test.cjs
 !tests/airport.browser.cjs
+!tests/flight.browser.cjs
 !tests/verify_excel.py
 !web/aircraft.js
 !web/kyushu.js
@@ -23,3 +26,13 @@
 !tests/fixtures/
 !tests/fixtures/wb-handoff-v1.json
 !tests/handoff.browser.cjs
+!pages/
+!pages/build.cjs
+!pages/worker.mjs
+!pages/assets.json
+!tests/pages.browser.cjs
+!.github/
+!.github/workflows/
+!.github/workflows/pages.yml
+!package.json
+!package-lock.json
