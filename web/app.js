@@ -492,6 +492,7 @@ function legSection(n){
  const [from,to]=endpoints(n);
  const first=n===1;
  const calendar=`<label class="row">飛行日 ${field('date','飛行日','type="date"')}</label>
+  <button class="outline" id="handoff">NavMate から読み込む</button>
   <button class="link" data-refresh-wx>九州の予報を再取得</button>`;
  return `<section id="leg${n}" class="legSection" aria-labelledby="legTitle${n}" tabindex="-1">
   <header class="formRow ${first?'rule':''}">
@@ -525,6 +526,107 @@ function syncLegRequirements(){
   }
  }
 }
+function handoffPreview(p,patch){
+ const used=Balance.fuelUsed(patch);
+ const left=Math.round(+patch.fuel*1e6)-Math.round(used*1e6)-p.taxiRunupUsGal*1e6;
+ if(left<0)throw Error('地上と飛行の消費量が搭載燃料を超えています。');
+ const wx=(field,unit='')=>field.value===null?(field.source==='inapplicable'?'対象外':'欠測'):
+  esc(field.value)+unit+' <small>'+esc(field.source)+'</small>';
+ const column=(a,k)=>[
+  a.icao,
+  wx(a.runway)+(a.runway.value&&!patch[k+'RWY']?'（未対応・空欄）':''),
+  wx(a.oatC,' °C'),
+  wx(a.qnhInHg,' inHg')+(patch[k+'Qnh']?' → '+patch[k+'Qnh']:''),
+  wx(a.windFromDeg,'°')+' / '+wx(a.windKt,' kt')
+ ];
+ const dep=column(p.departure,'dep'),dest=column(p.arrival,'dest');
+ const today=new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Tokyo'});
+ const load=bags(prefs.fixed,prefs.per,data);
+ return `<p><b>${p.flightDate}</b> ${p.flightDate<today?'<strong class="error">過去の飛行日</strong>':''}
+ 　ETD ${p.etdJst.slice(11,19)} JST　ETA ${p.etaUtc.slice(0,-1).replace('T',' ')} UTC　ETE ${p.eteSeconds} 秒</p>
+ <table><thead><tr><th>第1レグ</th><th>出発</th><th>到着</th></tr></thead><tbody>
+ ${['空港','RWY','気温','QNH','風（参考）'].map((name,i)=>`<tr><th>${name}</th><td>${dep[i]}</td><td>${dest[i]}</td></tr>`).join('')}
+ </tbody></table>
+ <p>風（磁方位）・予報時刻・欠測・対象外は空欄になります。TWY は通常に戻ります。</p>
+ <p>FOB <b>${patch.fuel} US gal</b>（地上消費前）　Run up <b>${p.taxiRunupUsGal} US gal</b>　後続レグの残燃料も再計算します。</p>
+ <p id="burnCheck">NAV B/O <b>${patch.burn} US gal</b>（NAV LOG 表示値）　着陸時の残燃料 ${left/1e6} US gal</p>
+ <p>機体 ${esc(data.code||'未選択')}　搭乗者 ${load?.count??'—'} 人　手荷物 ${load?.weight??'—'} lb（W&amp;B・設定で確認）</p>
+ <label class="row"><input type="checkbox" id="checkFlight">最新の飛行条件を確認し、機体・搭乗者・手荷物・設定を変えずに第1レグを置き換える</label>`;
+}
+
+function openHandoff(){
+ const dialog=document.createElement('dialog');
+ dialog.id='flightImport';
+ dialog.setAttribute('aria-labelledby','importTitle');
+ dialog.innerHTML=`<div class="row between"><h2 id="importTitle">NavMate の飛行条件（試作）</h2>
+ <button id="chooseFlight">JSON を選択</button></div>
+ <input type="file" accept=".json,application/json" hidden>
+ <div id="preview" role="status"></div>
+ <div class="row"><button id="cancelImport">キャンセル</button>
+ <button id="applyFlight" class="primary" disabled>第1レグに反映</button></div>`;
+ $('#sheet').append(dialog);
+ const find=selector=>dialog.querySelector(selector);
+ const picker=find('input'),preview=find('#preview'),apply=find('#applyFlight');
+ const choose=find('#chooseFlight');
+ dialog.onclose=()=>dialog.remove();
+ find('#cancelImport').onclick=()=>dialog.close();
+ choose.onclick=()=>{
+  apply.disabled=true;
+  apply.onclick=null;
+  preview.textContent='';
+  picker.value='';
+  picker.click();
+ };
+ picker.onchange=async()=>{
+  const file=picker.files[0];
+  if(!file)return;
+  preview.textContent='読み込み中…';
+  let bytes;
+  try{
+   if(file.size<=64*1024)bytes=await file.arrayBuffer();
+  }catch{ /* Do not display file paths or raw decoder errors. */ }
+  if(!dialog.isConnected||!dialog.open||picker.files[0]!==file)return;
+  if(!bytes){preview.textContent=file.size>64*1024?'64 KiB 以下の JSON を選択してください。':'ファイルを読み込めませんでした。';return}
+  try{
+   const p=Handoff.decode(bytes);
+   const patch=Handoff.inputs(p,RunwayPerformance);
+   const move=data.from2!==patch.dest;
+   const dayChanged=data.date!==patch.date;
+   // The date is shared, and the second departure follows the first arrival.
+   const laterRoutes=['from2','to2','from3','to3'];
+   const later=data.to2||data.to3||laterRoutes.some(k=>
+    data[k+'Time']||Kyushu.fields(k).slice(1).some(key=>data[key])||
+    ['Twy','OppTwy'].some(suffix=>data[k+suffix]&&data[k+suffix]!=='通常'));
+   if((dayChanged||move)&&later){
+    preview.textContent='飛行日または第2レグの出発地が変わります。後続レグの入力を保護するため、反映できません。';
+    return;
+   }
+   preview.innerHTML=handoffPreview(p,patch);
+   const confirmed=find('#checkFlight');
+   confirmed.onchange=()=>{apply.disabled=!confirmed.checked};
+   apply.onclick=()=>{
+    if(!confirmed.checked)return;
+    for(const k of ['dep','dest'])Kyushu.forget(k);
+    if(dayChanged)for(const k of laterRoutes)Kyushu.forget(k);
+    if(move){
+     Kyushu.forget('from2');
+     patch.from2=patch.dest;
+     patch.from2Twy=patch.from2OppTwy='通常';
+    }
+    Object.assign(data,patch);
+    dialog.close();
+    setLeg(1);
+    render();
+    saveFlight();
+    $('#conditions').open=true;
+    $('#leg1').focus();
+   };
+  }catch(e){preview.textContent=e.message}
+ };
+ dialog.showModal();
+ choose.click();
+}
+
 function flightPage(){
  return `<div class="reading flightPage">${[1,2,3].map(legSection).join('')}</div>`;
 }
@@ -1141,6 +1243,7 @@ document.addEventListener('input',e=>{
 document.addEventListener('click',e=>{
  const b=e.target.closest('button');
  if(!b)return;
+ if(b.id==='handoff'){openHandoff();return}
  if(b.dataset.legLink){setLeg(Number(b.dataset.legLink));go('balance');return}
  if(b.id==='inheritSeats'){overrides[activeLeg]={};render();saveFlight();return}
  const {go:target,phase}=b.dataset;

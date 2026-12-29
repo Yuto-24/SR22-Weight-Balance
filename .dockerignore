@@ -8,6 +8,7 @@ web/*
 !web/aircraft.js
 !web/app.js
 !web/kyushu.js
+!web/handoff.js
 !web/performance.js
 !web/charts/
 web/charts/*

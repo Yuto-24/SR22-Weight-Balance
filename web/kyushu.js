@@ -70,6 +70,10 @@ const Kyushu = (() => {
       }
     }
   }
+  function forget(route){
+    applied.delete(route);
+    undo.delete(route);
+  }
   function current(){return status==="ready"&&day()===date}
   function summary(route){
     const e=applied.get(route);
@@ -211,6 +215,6 @@ const Kyushu = (() => {
     document.addEventListener('visibilitychange',()=>{if(!document.hidden)mounted()});
     setInterval(()=>{if(!document.hidden&&status==='ready'&&day()!==date)mounted()},60000);
   }
-  return {day,parse,block,mounted,changed,sources,restoreSources,fields:route=>routes[route],reset:()=>{applied.clear();undo.clear()}};
+  return {day,parse,block,mounted,changed,forget,sources,restoreSources,fields:route=>routes[route],reset:()=>{applied.clear();undo.clear()}};
 })();
 if(typeof module!=="undefined")module.exports=Kyushu;

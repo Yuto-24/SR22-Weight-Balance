@@ -30,6 +30,17 @@ PC と横向きの iPad を想定した画面。初期表示は INPUT で、未�
 
 便保存機能を含まない旧版に戻す場合は、事前に対象のブラウザ・オリジンごとに「新しいフライト」を確定し、再読み込みで入力の消去を確認する。旧版の「新しいフライト」では保存済みの便が消えず、再アップデート時に復元される。切り戻し後に消去する場合は、ブラウザの開発者ツールで対象オリジンの localStorage から `sr22.review.flight.v1` だけを削除する。
 
+### NavMate の飛行条件を試す（#21）
+
+[NavMate #756 の暫定 v1](https://github.com/Yuto-24/NavMate/blob/2d75aa5b/docs/wb_handoff.md) が対象。**BOF は NAV LOG 表示値を転記する。** 受渡し方式、必須項目、風・計画時刻の扱いは未決。以下は合成データ用の試作手順。
+
+[NavMate #794 の共通入力](https://github.com/Yuto-24/NavMate/blob/3c306213/web/src/weightBalanceInput.ts) の `flightOnly` は #750 向けの内部データで、ファイル出力は未接続。燃料の定義は一致する。整数 OAT は受信できるが、入れ子の `flightOnly` 自体や RWY・風の出典 `kyushu-wx` は暫定 v1 の対象外。変換方法と出典の追加は未合意のため、この試作では受け付けない。
+
+1. INPUT の第1レグで「NavMate から読み込む」を押し、[合成 JSON](tests/fixtures/wb-handoff-v1.json) または試用環境で保存したファイルを選ぶ。端末内で UTF-8 JSON（試作の上限 64 KiB）の全項目・単位・出典・時刻の整合を検査する。ファイル自体は送信・保存しない。反映前の候補は保存せず、確認後に転記した入力欄は手入力と同じく便の自動保存・復元の対象になる。
+2. 飛行日、発着条件、FOB、Run up を確認する。ファイルに生成日時はなく、保存後の変更は判別できない。NAV B/O には `flight.bof.gal` 由来の `navBofUsGal` をそのまま使う。内部計算値や ETE は使わない。FOB は地上消費前、BOF は地上消費・予備燃料を除いた値で、地上消費は Run up で一度だけ控除する。
+3. 確認欄にチェックし「第1レグに反映」を押す。風と計画時刻は参考表示のみで、磁方位の風と予報時刻は空欄になる。欠測・対象外・未対応 RWY は「気象・滑走路」で補う。FOB の修正と機体・搭乗者・手荷物の確認は第1レグの W&B で行う。
+4. 未対応空港や、日付・第2レグ出発地の変更が後続の経路・気象入力と競合する場合は反映しない。適用時も後続レグの独立した入力を保持し、残燃料を再計算する。
+
 ## URL と環境
 
 Node.js 22 で `node server.cjs` を起動すると、手元のブラウザで http://localhost:13222/wb/ を開ける。ポート変更は `PORT=13223 node server.cjs`。サーバーは起動時に読み込んだ画面・計算ファイルと14空港の図だけを配信する。変更反映には再起動が必要。
@@ -59,17 +70,17 @@ npm run preview
 
 [ローカル Pages](http://127.0.0.1:15315/wb/) の起動後、別の端末で `npm run test:browser` を実行する。終了は起動した端末で Ctrl+C。再ビルド時は既存の `dist` を別名に退避する。既存ディレクトリへの上書きは拒否する。
 
-- `pages/assets.json` は現行の7ファイルと空港図14点の相対パス・SHA-256。入力と出力の両方で余分なファイル、欠落、リンク、内容の変更を拒否する。変更時は原本・名簿等の混入がないか差分を確認し、確認済み項目だけを更新する。CI でハッシュを自動更新しない。配信候補は `dist/wb/` と制御用の `dist/_worker.js` のみ。
+- `pages/assets.json` は現行の8ファイルと空港図14点の相対パス・SHA-256。入力と出力の両方で余分なファイル、欠落、リンク、内容の変更を拒否する。変更時は原本・名簿等の混入がないか差分を確認し、確認済み項目だけを更新する。CI でハッシュを自動更新しない。配信候補は `dist/wb/` と制御用の `dist/_worker.js` のみ。
 - PR と main 更新時の Actions は上記検証のみ。成果物のアップロードやデプロイは行わない。原本照合は従来どおり手元だけで行う。PC の Chromium と横向き iPad 相当の WebKit で旧配信から同一 origin への切替、別 origin との分離、3レグ、逆 RWY、全図のデコードを確認する。九州WX は固定日時の模擬成功・503と手入力を試験する。実接続は対象日を選び、時刻選択と気象欄への反映を確認する。
 - [Pages の advanced mode](https://developers.cloudflare.com/pages/functions/advanced-mode/) で全リクエストを処理する。静的ファイルの自動転送や SPA の代替表示に任せると、許可した view だけを残す302や対象外404を維持できない。単独の Pages と Node は `/` も転送する。GET/HEAD、MIME、4種のヘッダー、転送・エラーをローカルで Node と比較する。比較試験の fetch は送信前にパスを正規化する。下記の生パスは別に検証する。
-- [Pages Free の制限](https://developers.cloudflare.com/pages/platform/limits/) は月500ビルド、同時1件、1サイト20,000ファイル、1点25 MiB。現行21点は合計約6 MB。全リクエストが [Functions の無料枠](https://developers.cloudflare.com/pages/functions/pricing/) を消費する。Workers とアカウント合算で日10万件、UTC 0時更新。画像や転送、入口の Worker も見積もり、超過時に制御を迂回しない設定と残枠を事前確認する。
+- [Pages Free の制限](https://developers.cloudflare.com/pages/platform/limits/) は月500ビルド、同時1件、1サイト20,000ファイル、1点25 MiB。現行22点は合計約6 MB。全リクエストが [Functions の無料枠](https://developers.cloudflare.com/pages/functions/pricing/) を消費する。Workers とアカウント合算で日10万件、UTC 0時更新。画像や転送、入口の Worker も見積もり、超過時に制御を迂回しない設定と残枠を事前確認する。
 
 ### 承認後の移行・復旧手順
 
 1. #7 で対象者・各資料・更新方法を確定し、必要なアクセス制御が `pages.dev`、個別デプロイ URL、旧版にも適用できることを確認する。配布条件を満たせない場合はアップロードしない。配信承認を別途取得し、対象 main SHA の CI 成功、出力の再検査を確認する。以後の更新も同じ条件で、承認した SHA の `dist` だけを Wrangler の Pages Direct Upload で反映する。Git 自動配信は使わない。
 2. 現在の DNS・Tunnel・ルート設定、他パスの応答と旧イメージを記録する。既存の `https://sr22.yuto24.com` とポートを維持する。ホスト全体を Pages に付け替えない。入口の候補は [Workers Route](https://developers.cloudflare.com/workers/configuration/routing/routes/) で `https://sr22.yuto24.com/wb*` を受け、pathname が `/wb` または `/wb/` 以下のときだけ Pages へ内部転送する方式。既存ルートと競合せず、`/wb2` 等は元の処理に渡せることを確認する。認証・転送ヘッダーの扱いを確定し、他パスに影響する場合は切り替えない。公開ホストの `/` は従来どおり対象外。
 3. **生パスの404を切替条件とする。** `curl --path-as-is -sS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:15315/wb/charts/../aircraft.js` は Node の404に対し、ローカル Pages は Worker 到達時に `/wb/aircraft.js` となり200を返す。許可済みファイルに解決される場合も現行契約は404。入口で当該ホストの W&B に限定し、[元のパス](https://developers.cloudflare.com/ruleset-engine/rules-language/fields/reference/raw.http.request.uri.path/) と正規化後のパスが違う場合に [URL Rewrite](https://developers.cloudflare.com/rules/transform/url-rewrite/) で未許可の `/wb/invalid-path` に内部転送する案を検証する。元のパスにも正規化が入る可能性がある。承認後の検証先で同じコマンドの接続先を置き換え、404と他パスの無影響を実証できるまで切替を保留する。
-4. 既存 URL のまま仮設定を再読込し、転送・ヘッダー・404、九州WX の実通信、端末実機での表示を確認する。旧 PC 側を停止できる時間帯に、キャッシュのない別端末から同じ URL で全21点と計算を確認する。ホストの他パスも記録と比較する。
+4. 既存 URL のまま仮設定を再読込し、転送・ヘッダー・404、九州WX の実通信、端末実機での表示を確認する。旧 PC 側を停止できる時間帯に、キャッシュのない別端末から同じ URL で全22点と計算を確認する。ホストの他パスも記録と比較する。
 5. 異常時は旧 PC と Compose の稼働、Tunnel の疎通を確認し、入口を記録した旧設定に戻す。Pages 更新だけを戻す場合は [Rollbacks](https://developers.cloudflare.com/pages/configuration/rollbacks/) で保持中の承認済み本番版を選ぶ。プレビュー版は対象外。既存 URL・仮設定・他パスを再確認し、復旧実証後に旧経路の廃止を別途判断する。
 
 ## 根拠と差分
@@ -99,5 +110,5 @@ npm run preview
 ## 検証
 
 - Node.js 22 で `node --test tests/*.test.cjs` を実行する。計算の境界、予報の対象日と形式、配信パスを検証する。
-- Playwright と Chromium を利用できる環境では `node --test tests/*.browser.cjs` で INPUT から W&B、空港別へ進み、逆 RWY の追加・解除と TWY の独立性、便の復元・初期化・保存失敗を検証できる。テスト用サーバーはループバックで自動起動し、予報取得の失敗を模擬する。
+- Playwright と Chromium で `node --test tests/airport.browser.cjs tests/flight.browser.cjs tests/handoff.browser.cjs` を実行すると、逆 RWY と TWY の独立性、便の復元・初期化・保存失敗、NavMate の読込競合・取消・再選択・反映後の復元を検証できる。サーバーはループバックで自動起動し、予報は模擬する。Pages を含む全件の手順は上記の「ローカルでの再現」を参照。
 - 旧ブックとの比較は Python 3、openpyxl、PATH 上の node を用いて `python3 tests/verify_excel.py /path/to/local.xlsx` を実行する。原本はリポジトリ外に置く。読み取り専用で保存済みの値を比較し、差のあるセル位置だけを報告する。荷物・消費燃料の切り上げによる意図した差も報告対象。ブックの再計算や空港別の照合は行わない。

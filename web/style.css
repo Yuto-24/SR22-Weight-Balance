@@ -463,3 +463,15 @@ td :is(input, select, button):focus-visible, td input:not([type=radio]):focus, t
   .load td:has(input,select) { padding-block: 1px; }
   .load .pickControl input:not([type=radio]) { min-height: 0; }
 }
+
+#flightImport {
+  width: min(800px, 96vw); max-height: 94vh; padding: 20px;
+  color: var(--ink); border: 0; border-radius: var(--radius-md);
+}
+#flightImport::backdrop { background: rgb(11 31 51 / 42%); }
+#flightImport > .row:last-child { justify-content: flex-end; }
+#preview { display: grid; gap: 12px; margin-block: 16px; }
+#preview table { border: solid var(--slate-200); border-width: 1px 0 0 1px; }
+#preview th:first-child { width: 16%; }
+#preview input[type=checkbox] { width: 20px; min-height: 20px; height: 20px; accent-color: var(--brand-900); }
+#burnCheck { min-height: 1.5em; color: var(--brand-900); }

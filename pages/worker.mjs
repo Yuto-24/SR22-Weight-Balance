@@ -9,7 +9,7 @@ const headers = {
 const types = new Map([
   ["/wb/", "text/html; charset=utf-8"],
   ["/wb/style.css", "text/css; charset=utf-8"],
-  ...["app", "aircraft", "balance", "kyushu", "performance"]
+  ...["app", "aircraft", "balance", "handoff", "kyushu", "performance"]
     .map(name => ["/wb/" + name + ".js", "text/javascript; charset=utf-8"]),
   ..."RJFM RJFK RJFU RJFS RJFT RJFG RJFO RJFC RJFE RJOM RJOK RJOT RJOB RJOA".split(" ")
     .map(code => ["/wb/charts/" + code + ".png", "image/png"]),

@@ -31,7 +31,7 @@ test("Pages responses match Node for all assets, redirects, errors and methods",
     const bytes = async res => Buffer.from(await res.arrayBuffer());
     assert((await bytes(before)).equals(await bytes(after)), path);
   }
-  assert.equal(Object.keys(assets).length, 21);
+  assert.equal(Object.keys(assets).length, 22);
   for (const name of Object.keys(assets)) {
     await compare("/wb/" + name);
     await compare("/wb/" + name, "HEAD");
@@ -47,7 +47,7 @@ test("Pages responses match Node for all assets, redirects, errors and methods",
     }
   }
   for (const path of ["/wb/", "/wb/?view=airport", "/wb/unknown", "/_worker.js",
-    "/wb/charts/RJZZ.png", "/wb/server.cjs", "/wb/app", "/wb2", "/README.md"]) {
+    "/wb/tests/fixtures/wb-handoff-v1.json", "/wb/charts/RJZZ.png", "/wb/server.cjs", "/wb/app", "/wb2", "/README.md"]) {
     await compare(path);
   }
   await compare("/wb/", "POST");

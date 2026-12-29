@@ -41,6 +41,7 @@ test("serves the same bundle for direct and forwarded requests on any host", asy
       "balance.js",
       "aircraft.js",
       "kyushu.js",
+      "handoff.js",
       "performance.js",
       "charts/RJFM.png",
     ]) {
@@ -71,6 +72,7 @@ test("limits files and methods even for forwarded requests", async (t) => {
   for (const path of [
     "/wb/../README.md",
     "/wb/server.cjs",
+    "/wb/tests/fixtures/wb-handoff-v1.json",
     "/wb/unknown",
     "/wb/charts/RJZZ.png",
     "/wb/charts/../aircraft.js",

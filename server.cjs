@@ -16,7 +16,7 @@ const mime = {
 const files = new Map(
   [
     "index.html", "style.css", "app.js", "balance.js", "aircraft.js",
-    "kyushu.js", "performance.js",
+    "kyushu.js", "performance.js", "handoff.js",
     ...airports.map((code) => `charts/${code}.png`),
   ].map(
     (name) => [
