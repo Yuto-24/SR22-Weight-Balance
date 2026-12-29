@@ -768,12 +768,18 @@ function wb(){
  return `<div class="layout">
  <section class="main">${reportHead()}${loading()}</section>
  ${panel('Weight and Balance Chart',plot,'','chartPanel')}
- <details class="envelopeNote"${$('.envelopeNote')?.open?' open':''}>
+ <details class="envelopeNote" id="limitReason"${$('#limitReason')?.open===false?'':' open'}>
+ <summary>2つの限界線が一致しない理由</summary>
+ <p>離陸時（T.O）の<strong>図2-1（実線）</strong>は、重量ごとの重心位置（FS）の限界を示します。<strong>図6-4（点線）</strong>は、モーメント指数の限界を重心位置に換算した線です。</p>
+ <p>このアプリでは図6-4の50 lbごとの最小・最大指数をそれぞれ線形補間し、重心位置（in）＝指数 × 1,000 ÷ 重量（lb）で換算します。分母の重量も変わるため、指数を直線で補間しても点線は曲がります。</p>
+ <p><strong>3,025 lb の例</strong>　図6-4の最小指数は 3,000 lb で 422、3,050 lb で 430 です。中間の 426 を換算すると前方限界は約 140.826 in。図2-1の約 140.581 in より、丸め前の値で約 0.246 in 後方です。</p>
+ <p><strong>3,450 lb の例</strong>　掲載重量でも、図2-1の前方限界を指数に換算すると 491.6825、図6-4の最小指数は 494 です。両図の値が一致しない理由は、参照した飛行規程に明記されていません。</p>
+ <p>このアプリでは離陸時の 2,200〜3,600 lb に限り、両図の共通範囲で判定します。図6-4は掲載重量範囲外へ外挿しません。図2-1の後方限界は 148.1 in です。機体ごとの適用規程・追補は未確認です。</p>
+ </details>
+ <details class="envelopeNote" id="calculationNote"${$('#calculationNote')?.open?' open':''}>
  <summary>包囲線と計算の内訳<span id="detailPhase"></span></summary>
  <div id="balanceDetails"></div>
  <p>指数はモーメント（lb·in）を 1,000 で割った値です。CG（in）＝指数 × 1,000 ÷ 重量（lb）。内訳は小数第6位までの丸め表示です。判定には表示用に丸める前の重量とモーメントを使い、境界を含めます。</p>
- <p>このアプリでは離陸時の 2,200〜3,600 lb に限り、図6-4の最小・最大指数をそれぞれ重量で線形補間し、図6-4を点線、図2-1を実線で示します。CG への換算では分母の重量も変わるため点線が曲がります。離陸時の判定は両方の限界を満たす共通範囲を用います。</p>
- <p>図6-4は掲載重量範囲外へ外挿しません。図2-1の後方限界は 148.1 in です。機体ごとの適用規程・追補は未確認です。</p>
  </details></div>`;
 }
 function balanceDetails(row){

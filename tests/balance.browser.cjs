@@ -10,6 +10,7 @@ async function openBrowser(t) {
   const server = createServer().listen(0, "127.0.0.1");
   t.after(() => server.close());
   await once(server, "listening");
+  const base = "http://127.0.0.1:" + server.address().port + "/wb/";
   const browser = await chromium.launch();
   t.after(() => browser.close());
   const page = await browser.newPage();
@@ -19,13 +20,41 @@ async function openBrowser(t) {
   await page.route("https://kyushu-wx.yuto24.com/**", route => route.fulfill({ status: 503 }));
   const field = key => page.locator('[data-k="' + key + '"]');
   async function start() {
-    await page.goto("http://127.0.0.1:" + server.address().port + "/wb/?view=input");
+    await page.goto(base + "?view=input");
     await field("taxi").selectOption("no");
     await field("burn").fill("10");
     await page.click('nav [data-go="balance"]');
   }
-  return { page, field, start, errors };
+  return { page, field, start, errors, base };
 }
+
+test("takeoff explains both envelopes before an aircraft or load is selected", async t => {
+  const { page, field, base, errors } = await openBrowser(t);
+  await page.goto(base + "?view=takeoff");
+  assert.equal(await field("code").inputValue(), "");
+  const reason = page.locator("#limitReason");
+  assert.equal(await reason.locator("summary").innerText(), "2つの限界線が一致しない理由");
+  assert.equal(await reason.locator("p").first().isVisible(), true);
+  const text = await reason.innerText();
+  assert.match(text, /図2-1（実線）.*図6-4（点線）/s);
+  assert.match(text, /図6-4.*線形補間.*曲が/s);
+  assert.match(text, /離陸時の 2,200〜3,600 lb.*共通範囲.*図6-4は掲載重量範囲外へ外挿しません.*148\.1 in/);
+  assert.match(text, /3,025 lb.*422.*430.*426.*140\.826.*140\.581.*0\.246/s);
+  assert.match(text, /3,450 lb.*491\.68.*494.*明記されていません/s);
+  assert.equal(await page.locator("#chart polygon.momentReference").isVisible(), true);
+  assert.equal(await page.locator("#chart polygon:not(.momentReference)").isVisible(), true);
+  assert.equal(await page.locator("#chart circle").count(), 0);
+  assert.equal(await page.locator("#balanceDetails").isVisible(), false);
+  await reason.locator("summary").click();
+  assert.equal(await reason.locator("p").first().isVisible(), false);
+  await reason.locator("summary").click();
+  await page.click('[data-phase="landing"]');
+  assert.equal(await page.locator("#chart .momentReference").count(), 0);
+  await page.click('[data-phase="takeoff"]');
+  assert.equal(await page.locator("#chart .momentReference").count(), 1);
+  assert.equal(await reason.innerText(), text);
+  assert.deepEqual(errors, []);
+});
 
 test("W&B shows excursions and incomplete rows without certifying a flight", async (t) => {
   const { page, field, start, errors } = await openBrowser(t);
@@ -42,7 +71,7 @@ test("W&B shows excursions and incomplete rows without certifying a flight", asy
   await field("code").selectOption("TEST");
   await field("pick0").selectOption("unknown");
 
-  const note = page.locator(".envelopeNote");
+  const note = page.locator("#calculationNote");
   const details = page.locator("#balanceDetails");
   const toggle = note.locator("summary");
   assert.equal(await details.isVisible(), false);
@@ -98,9 +127,7 @@ test("W&B shows excursions and incomplete rows without certifying a flight", asy
   assert.equal(await polygon.evaluate(p => getComputedStyle(p).stroke), "rgb(109, 40, 217)");
   assert.equal(await polygon.getAttribute("fill"), "none");
   assert.doesNotMatch(await page.locator(".chartPanel").innerText(), /補間|Max Zero Fuel/);
-  assert.match(await note.innerText(), /離陸時の 2,200〜3,600 lb.*図6-4.*線形補間.*図2-1.*曲が.*共通範囲/);
   assert.match(await note.innerText(), /指数 × 1,000 ÷ 重量.*丸める前/);
-  assert.match(await note.innerText(), /図6-4は掲載重量範囲外へ外挿しません.*148.1 in/);
   assert.match(await details.innerText(), /3,450 lb.*493.35.*前方限界を超過.*補間せず/s);
   const chart = await page.locator(".chartPanel").boundingBox();
   assert.ok((await note.boundingBox()).y >= chart.y + chart.height);
@@ -153,7 +180,7 @@ test("the bundled fleet places takeoff between the dotted and purple outlines", 
     await field("pick" + i).selectOption("once");
     await field("seat" + i).fill("255");
   }
-  await page.locator(".envelopeNote summary").click();
+  await page.locator("#calculationNote summary").click();
   for (const [fuel, outside] of [["48", false], ["49", true], ["51", true], ["48", false]]) {
     await field("fuel").fill(fuel);
     await field("fuel").blur();
