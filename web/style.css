@@ -34,8 +34,7 @@
   --phase-zero: var(--brand-950);
   --phase-takeoff: var(--teal-700);
   --phase-landing: var(--navy-800);
-  --envelope: var(--teal-700);
-  --envelope-fill: var(--teal-50);
+  --envelope: #6d28d9;
   color: var(--ink);
   background: var(--surface);
   font: 14px/1.5 "Noto Sans JP", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", Meiryo, system-ui, sans-serif;
@@ -287,6 +286,17 @@ td :is(input, select, button):focus-visible, td input:not([type=radio]):focus, t
   --teal-50: #eff8f1;
 }
 
+.envelopeNote { grid-column: 1 / -1; color: var(--muted); font-size: 13px; }
+.envelopeNote summary { justify-content: flex-start; font-size: 15px; }
+.envelopeNote summary::after { margin-left: auto; }
+.envelopeNote p { margin: 6px 0; line-height: 1.6; }
+#balanceDetails { font-variant-numeric: tabular-nums; color: var(--ink); }
+#balanceDetails .row { flex-wrap: wrap; gap: 6px 24px; padding: 10px; background: var(--teal-50); font-size: 14px; }
+#balanceDetails strong { margin-left: auto; }
+#balanceDetails .exceeded { color: var(--red-700); }
+.limitTables { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-top: 12px; }
+.limitTables tbody tr:last-child { font-weight: 600; }
+.limitTables > :last-child tbody tr:last-child { color: var(--envelope); }
 .main { min-width: 0; }
 .sheetTitle { padding-bottom: 6px; white-space: nowrap; }
 .sheetTitle label { margin-left: auto; }
@@ -334,8 +344,8 @@ td :is(input, select, button):focus-visible, td input:not([type=radio]):focus, t
 .chartKey { font-size: 12px; font-weight: 600; color: var(--muted); gap: 16px; }
 .chartPanel .chartKey { padding: 8px 4px 14px; justify-content: center; }
 .chartKey span::before { content: ""; display: inline-block; width: 20px; height: 10px; vertical-align: middle; margin-right: 6px; }
-.chartPanel .chartKey span:first-child::before { background: var(--envelope-fill); border: 1.5px solid var(--envelope); }
-.chartPanel .chartKey span:last-child::before { height: 0; border-top: 2px dashed var(--amber-700); }
+.chartPanel .chartKey span::before { height: 0; border-top: 2.5px solid var(--envelope); }
+#momentKey::before { border-top: 2px dashed var(--slate-500); }
 
 /* Settings */
 .settingsPage > section { margin-bottom: 30px; }
