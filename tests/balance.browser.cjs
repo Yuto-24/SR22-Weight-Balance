@@ -36,11 +36,11 @@ test("takeoff explains both envelopes before an aircraft or load is selected", a
   assert.equal(await reason.locator("summary").innerText(), "2つの限界線が一致しない理由");
   assert.equal(await reason.locator("p").first().isVisible(), true);
   const text = await reason.innerText();
-  assert.match(text, /図2-1（実線）.*図6-4（点線）/s);
-  assert.match(text, /図6-4.*線形補間.*曲が/s);
-  assert.match(text, /離陸時の 2,200〜3,600 lb.*共通範囲.*図6-4は掲載重量範囲外へ外挿しません.*148\.1 in/);
-  assert.match(text, /3,025 lb.*422.*430.*426.*140\.826.*140\.581.*0\.246/s);
-  assert.match(text, /3,450 lb.*491\.68.*494.*明記されていません/s);
+  assert.match(text, /なぜ点線は曲がる？.*図6-4（点線）.*50 lb.*直線で補間.*指数 × 1,000 ÷ 重量.*点線は曲がります/s);
+  assert.match(text, /なぜ実線と点線は一致しない？.*補間が不要.*指数差が最大の3,450 lb.*図2-1（実線）.*491\.68.*図6-4（点線）.*494.*明記されていません/s);
+  assert.match(text, /離陸時の2,200〜3,600 lb.*共通範囲.*外挿なし.*148\.1 in.*未確認/s);
+  assert.doesNotMatch(text, /3,025 lb/);
+  assert.equal(await reason.locator("p").count(), 3);
   assert.equal(await page.locator("#chart polygon.momentReference").isVisible(), true);
   assert.equal(await page.locator("#chart polygon:not(.momentReference)").isVisible(), true);
   assert.equal(await page.locator("#chart circle").count(), 0);
