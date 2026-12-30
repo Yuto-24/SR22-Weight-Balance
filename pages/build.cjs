@@ -53,4 +53,4 @@ function build(output) {
 }
 
 if (require.main === module) build(dist);
-module.exports = { build, verify };
+module.exports = { build, verify, verifyAssets };
