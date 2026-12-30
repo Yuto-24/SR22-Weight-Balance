@@ -628,7 +628,7 @@ function help(){
    ['滑走路の方向によって選べる TWY が変わる理由','「通常」を含め、開始位置から使用方向の滑走路末端まで 1,200 m 以上残る候補に限ります。残距離は登録された滑走路長と開始位置の差を 3.3 で割った概算で、公示 TORA との照合は未実施です。']
   ]],
   ['重心・性能表',[
-   ['重心図の記号と後方限界','Z/F は燃料なし、T.O は離陸時、Landing は着陸時の重心です。後方限界には飛行規程 図2-1 の 148.1 in を使います。元の重心図にある 148.2 in とは異なります。'],
+   ['重心図の見方','Z/F は燃料なし、T.O は離陸時、Landing は着陸時の重心です。各行の名称を押すと、その段階の包囲線を紫で表示します。'],
    ['離着陸距離の計算に使う重量','選択中のレグの離陸重量を出発空港、着陸重量を到着空港に使います。距離が「—」のときは、気象条件と W&B、前レグの残燃料を確認してください。'],
    ['P.A.、GND、AIR、TTL の意味','P.A. は空港標高と QNH から求めた気圧高度です。性能表を参照するときだけ 500 ft 単位で切り上げます。GND は地上滑走距離、AIR は空中距離、TTL はその合計です。']
   ]]
@@ -764,10 +764,57 @@ document.addEventListener('click',e=>{
 });
 function wb(){
  const plot=`<div class="chartPlot"><svg id="chart" role="img" aria-label="重心包囲線図　Z/F、T.O、Landing"></svg></div>
- <div class="chartKey row"><span>Envelope</span><span>Max Zero Fuel</span></div>`;
+ <div class="chartKey row"><span id="envelopeKey"></span><span id="momentKey">図6-4 モーメント限界（FS換算）</span></div>`;
  return `<div class="layout">
  <section class="main">${reportHead()}${loading()}</section>
- ${panel('Weight and Balance Chart',plot,'','chartPanel')}</div>`;
+ ${panel('Weight and Balance Chart',plot,'','chartPanel')}
+ <details class="envelopeNote" id="limitReason"${$('#limitReason')?.open===false?'':' open'}>
+ <summary>限界線の見方</summary>
+ <p><strong>実線と点線</strong><br>実線（図2-1）：重量と重心位置（CG）の限界。<br>点線（図6-4）：モーメント指数を重心位置に換算した限界。</p>
+ <p><strong>どちらを見る？</strong><br>離陸時（2,200〜3,600 lb）は、実線と点線の両方の内側（共通範囲）に収まっているかを判定します。</p>
+ <p><strong>なぜ点線の傾きが変わる？</strong><br>図6-4は直線上に並ばない離散データの集まりです。モーメント指数を CG（in）＝指数 × 1,000 ÷ 重量（lb）で換算するため、区間ごとに傾きが変わります。</p>
+ </details>
+ <details class="envelopeNote" id="calculationNote"${$('#calculationNote')?.open?' open':''}>
+ <summary>包囲線と計算の内訳<span id="detailPhase"></span></summary>
+ <div id="balanceDetails"></div>
+ <p>指数はモーメント（lb·in）を 1,000 で割った値です。CG（in）＝指数 × 1,000 ÷ 重量（lb）。内訳は小数第6位までの丸め表示です。判定には表示用に丸める前の重量とモーメントを使い、境界を含めます。</p>
+ </details></div>`;
+}
+function balanceDetails(row){
+ $('#detailPhase').textContent=Balance.phases[selected]+'（'+chartPhases[selected]+'）';
+ const body=$('#balanceDetails');
+ if(!row){
+  body.textContent='選択行の計算に必要な入力が不足しているか、入力に誤りがあります。';
+  return;
+ }
+ const {weight,index,cg,issues}=row;
+ const n=value=>value.toLocaleString('en-US',{maximumFractionDigits:6});
+ const {figure,lower,upper,fraction,indices,converted,common}=Balance.explain(row);
+ let html=`<div class="row"><b>重量 ${n(weight)} lb</b><b>指数 ${n(index)}</b><b>CG ${n(cg)} in</b>
+ <strong${issues.length?' class="exceeded"':''}>選択行の判定　${issues.join(' ／ ')||'限界超過なし'}</strong></div>`;
+ if(!figure){
+  html+='<p>図2-1の重量範囲（2,100〜3,600 lb）外のため、限界を外挿しません。</p>';
+ }else if(!common){
+  const reason=selected==='takeoff'?'図6-4の掲載重量未満のため、外挿せず図2-1のみを参照します。':
+   '図6-4は離陸時のみ参照します。'+(selected==='zero'?'燃料なし重量の上限は 3,400 lb です。':'');
+  html+=`<p>図2-1のCG範囲　${n(figure[0])}〜${n(figure[1])} in　${reason}</p>`;
+ }else{
+  const exact=lower.weight===upper.weight;
+  const entry=r=>`<tr><th>${n(r.weight)}</th><td>${r.min}</td><td>${r.max}</td></tr>`;
+  const limits=(name,[min,max])=>`<tr><th>${name}</th><td>${n(min)}</td><td>${n(max)}</td></tr>`;
+  html+=`<div class="limitTables"><div>
+   <table><thead><tr><th>図6-4 重量（lb）</th><th>最小指数</th><th>最大指数</th></tr></thead>
+   <tbody>${entry(lower)}${exact?'':entry(upper)+limits(n(weight)+'（補間）',indices)}</tbody></table>
+   <p>${exact?'掲載重量に一致するため、補間せず掲載値を使います。':
+     '補間率　('+n(weight)+' − '+n(lower.weight)+') ÷ ('+n(upper.weight)+' − '+n(lower.weight)+') ＝ '+n(fraction*100)+'%'}</p>
+   ${exact?'':'<p>補間指数 ＝ 軽い側の指数 ＋（重い側の指数 − 軽い側の指数）× 補間率</p>'}
+   </div><div>
+   <table><thead><tr><th>重心範囲</th><th>前方 CG（in）</th><th>後方 CG（in）</th></tr></thead>
+   <tbody>${limits('図6-4 換算',converted)}${limits('図2-1',figure)}${limits('共通範囲（判定）',common)}</tbody></table>
+   <p>前方は大きい値、後方は小さい値を採用します。</p>
+   </div></div>`;
+ }
+ body.innerHTML=html;
 }
 let airportRole='dep',showReverse=false;
 function ensureAirport(){
@@ -942,6 +989,17 @@ document.addEventListener('click',e=>{
   drawDistances();
  }
 });
+// Convert the published moment limits to CG only within their tabulated weight range.
+function momentOutline(){
+ const front=[],aft=[];
+ for(let lb=2200;lb<=3600;lb++){
+  const {converted}=Balance.explain({weight:lb,phase:'takeoff'});
+  if(!converted||!converted.every(Number.isFinite))throw Error('moment outline');
+  front.push([converted[0],lb]);aft.push([converted[1],lb]);
+ }
+ return front.concat(aft.reverse());
+}
+let envelopeCache;
 function draw(rows){
  const svg=$('#chart');
  const width=Math.max(260,svg.clientWidth),height=Math.max(280,svg.clientHeight);
@@ -959,9 +1017,18 @@ function draw(rows){
   html+=`<path d="M${x(136)} ${y(lb)}H${x(150)}" stroke="${lb%200?'var(--slate-100)':'var(--slate-200)'}"/>`;
   if(lb%200===0)html+=tick(39,y(lb)+4,lb,'end');
  }
- const envelope=Balance.limits.map(([cg,lb])=>x(cg)+','+y(lb)).join(' ');
- html+=`<polygon points="${envelope}" fill="var(--envelope-fill)" fill-opacity=".78" stroke="var(--envelope)" stroke-width="2"/>
-  <path d="M${x(139.1+4.1*7/9)} ${y(3400)}H${x(148.1)}" stroke="var(--amber-700)" stroke-width="1.6" stroke-dasharray="6 4"/>`;
+ const weight=rows.find(r=>r.phase===selected)?.weight;
+ if(envelopeCache?.phase!==selected||envelopeCache.width!==width||envelopeCache.height!==height||envelopeCache.weight!==weight){
+  const outline=vertices=>vertices.map(([cg,lb])=>x(cg)+','+y(lb)).join(' ');
+  const points=outline(Balance.envelope(selected==='takeoff'?undefined:selected,weight));
+  const reference=selected==='takeoff'?outline(momentOutline()):'';
+  envelopeCache={phase:selected,width,height,weight,points,reference};
+ }
+ $('#envelopeKey').textContent=chartPhases[selected]+' 図2-1 重心限界';
+ $('#momentKey').hidden=!envelopeCache.reference;
+ svg.setAttribute('aria-label',Balance.phases[selected]+'の重心包囲線図　Z/F、T.O、Landing'+(envelopeCache.reference?'　点線は図6-4 モーメント限界（FS換算）':''));
+ if(envelopeCache.reference)html+=`<polygon class="momentReference" points="${envelopeCache.reference}" fill="none" stroke="var(--slate-500)" stroke-width="2" stroke-dasharray="3 4" stroke-linecap="round"><title>図6-4 モーメント限界（FS換算）</title></polygon>`;
+ html+=`<polygon points="${envelopeCache.points}" fill="none" stroke="var(--envelope)" stroke-width="2.5" stroke-linejoin="round"/>`;
  const points=rows.filter(r=>chartPhases[r.phase]&&!offChart(r))
   .map(r=>({label:chartPhases[r.phase],color:'var(--phase-'+r.phase+')',phase:r.phase,x:x(r.cg),y:y(r.weight)}));
  const z=points.find(p=>p.phase==='zero'),t=points.find(p=>p.phase==='takeoff');
@@ -1064,6 +1131,7 @@ function update(){
  if($('#chart')){
   for(const el of all('.load input.number'))if(document.activeElement!==el)showNumber(el,false);
   draw(result?.rows??[]);
+  balanceDetails(result?.rows.find(r=>r.phase===selected));
  }
  all('[data-phase]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.phase===selected));
 }
