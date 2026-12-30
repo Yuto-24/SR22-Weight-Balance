@@ -34,3 +34,7 @@
 !.github/workflows/pages.yml
 !package.json
 !package-lock.json
+!worker/
+!worker/build.cjs
+!worker/handler.mjs
+!worker/wrangler.toml

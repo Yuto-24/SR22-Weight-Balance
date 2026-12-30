@@ -34,43 +34,78 @@ PC と横向きの iPad を想定した画面。初期表示は INPUT で、未�
 
 Node.js 22 で `node server.cjs` を起動すると、手元のブラウザで http://localhost:13222/wb/ を開ける。ポート変更は `PORT=13223 node server.cjs`。サーバーは起動時に読み込んだ画面・計算ファイルと14空港の図だけを配信する。変更反映には再起動が必要。
 
-開発・本番とも同じ Compose 設定で起動する。環境ごとの起動引数や `.env` は不要。各サーバーで動かす Cloudflare Tunnel で、開発は `wsl-sr22.yuto24.com`、本番は `sr22.yuto24.com` のパス `^/wb(/.*)?$` を `http://127.0.0.1:13222` に転送する。パスはそのまま転送し、`/wb` はアプリ側で `/wb/` にリダイレクトする。
+開発は Compose と Cloudflare Tunnel を使用する。本番は Cloudflare Worker `sr22-wb` が `https://sr22.yuto24.com/wb/` を配信する。ホスト全体を切り替えず、W&B 以外は従来の経路を維持する。旧 Compose と Tunnel は復旧用に残している。
 
-アプリはホスト名や転送ヘッダーでアクセスを制限せず、認証も行わない。トンネルの転送先を誤ってもアプリはリクエストを受け付ける。公開すると17機分の参考値も閲覧できるため、公開範囲はトンネル側で確認する。本番反映には別途承認が必要。原本・個人情報は配信しない。
+アプリ自体に認証はない。公開ファイルには機体表・性能表・空港図が含まれるため、個々の資料の配布条件は [#7](https://github.com/Yuto-24/SR22-Weight-Balance/issues/7) で確認する。原本・個人情報は配信しない。
 
 - `/wb/?view=` に `help`、`input`、`balance`、`airport`、`settings` を指定できる。従来の `takeoff` と `landing` は W&B で該当段階を選択する。
 - タブの移動や戻る・進むでは入力を保持する。URL に記録するのは表示の種類だけで、画面を共有しても入力内容は復元されない。
 
-## Cloudflare Pages 移行の検証（#15）
+## Cloudflare Worker 本番配信（#15）
 
-[配布範囲・運航利用の確認 #7](https://github.com/Yuto-24/SR22-Weight-Balance/issues/7) は未完了。リポジトリの可視性や CI の合格から、機体表・性能表・空港図の配布可否や運航への適用は判断できない。Pages へのアップロード、外部プレビュー、Git 連携、DNS・Tunnel 変更は行わない。
+本番は Cloudflare Workers Free の専用 Worker を使用する。Pages 向けの隔離検証も残しているが、本番への配信には使わない。[#7](https://github.com/Yuto-24/SR22-Weight-Balance/issues/7) の資料配布・運航利用の確認は別の課題とし、未確認の配布範囲をこの手順で広げない。
 
-### ローカルでの再現
+### 配信対象と検証
 
-Node.js 22 の新しい作業ツリーで実行する。配信先はループバックのみ。既存の Compose と別ポートのため、普段のブラウザの名簿は引き継がれない。試用には仮データを使う。
+Node.js 22 の新しい作業ツリーで実行する。
 
 ```sh
 npm ci
 npm run build
+npm run build:worker
+npm run verify:worker
 npm test
 npx playwright install --with-deps chromium webkit
 npm run preview
 ```
 
-[ローカル Pages](http://127.0.0.1:15315/wb/) の起動後、別の端末で `npm run test:browser` を実行する。終了は起動した端末で Ctrl+C。再ビルド時は既存の `dist` を別名に退避する。既存ディレクトリへの上書きは拒否する。
+別の端末で `npm run test:browser` を実行する。Pages 試験の入口は http://127.0.0.1:15315/wb/ であり、従来の Compose とは別オリジン。試験には架空データを使う。
 
-- `pages/assets.json` は現行の7ファイルと空港図14点の相対パス・SHA-256。入力と出力の両方で余分なファイル、欠落、リンク、内容の変更を拒否する。変更時は原本・名簿等の混入がないか差分を確認し、確認済み項目だけを更新する。CI でハッシュを自動更新しない。配信候補は `dist/wb/` と制御用の `dist/_worker.js` のみ。
-- PR と main 更新時の Actions は上記検証のみ。成果物のアップロードやデプロイは行わない。原本照合は従来どおり手元だけで行う。PC の Chromium と横向き iPad 相当の WebKit で旧配信から同一 origin への切替、別 origin との分離、3レグ、逆 RWY、全図のデコードを確認する。九州WX は固定日時の模擬成功・503と手入力を試験する。実接続は対象日を選び、時刻選択と気象欄への反映を確認する。
-- [Pages の advanced mode](https://developers.cloudflare.com/pages/functions/advanced-mode/) で全リクエストを処理する。静的ファイルの自動転送や SPA の代替表示に任せると、許可した view だけを残す302や対象外404を維持できない。単独の Pages と Node は `/` も転送する。GET/HEAD、MIME、4種のヘッダー、転送・エラーをローカルで Node と比較する。比較試験の fetch は送信前にパスを正規化する。下記の生パスは別に検証する。
-- [Pages Free の制限](https://developers.cloudflare.com/pages/platform/limits/) は月500ビルド、同時1件、1サイト20,000ファイル、1点25 MiB。現行21点は合計約6 MB。全リクエストが [Functions の無料枠](https://developers.cloudflare.com/pages/functions/pricing/) を消費する。Workers とアカウント合算で日10万件、UTC 0時更新。画像や転送、入口の Worker も見積もり、超過時に制御を迂回しない設定と残枠を事前確認する。
+- `pages/assets.json` で公開対象の HTML・CSS・JavaScript 7点と空港図14点を SHA-256 で固定する。余分なファイル、欠落、リンク、内容の変更はビルド・検査で拒否する。変更時は内容をレビューして対象ハッシュのみ更新する。
+- `worker/build.cjs` は同じ21点と固定の Worker 処理から `worker-dist/` を生成する。PNG は元のバイト列を保持する。出力はビルド後にも検査し、既存ディレクトリへの上書きを拒否する。
+- GitHub Actions は PR と main で両ビルド、単体試験、隔離された Workerd での配信処理比較と PC/iPad 相当のブラウザ試験を実行する。公開・認証情報・実名簿・実予報リクエストは使用しない。原本との照合は従来どおり手元のみで行う。
 
-### 承認後の移行・復旧手順
+### 本番の入口
 
-1. #7 で対象者・各資料・更新方法を確定し、必要なアクセス制御が `pages.dev`、個別デプロイ URL、旧版にも適用できることを確認する。配布条件を満たせない場合はアップロードしない。配信承認を別途取得し、対象 main SHA の CI 成功、出力の再検査を確認する。以後の更新も同じ条件で、承認した SHA の `dist` だけを Wrangler の Pages Direct Upload で反映する。Git 自動配信は使わない。
-2. 現在の DNS・Tunnel・ルート設定、他パスの応答と旧イメージを記録する。既存の `https://sr22.yuto24.com` とポートを維持する。ホスト全体を Pages に付け替えない。入口の候補は [Workers Route](https://developers.cloudflare.com/workers/configuration/routing/routes/) で `https://sr22.yuto24.com/wb*` を受け、pathname が `/wb` または `/wb/` 以下のときだけ Pages へ内部転送する方式。既存ルートと競合せず、`/wb2` 等は元の処理に渡せることを確認する。認証・転送ヘッダーの扱いを確定し、他パスに影響する場合は切り替えない。公開ホストの `/` は従来どおり対象外。
-3. **生パスの404を切替条件とする。** `curl --path-as-is -sS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:15315/wb/charts/../aircraft.js` は Node の404に対し、ローカル Pages は Worker 到達時に `/wb/aircraft.js` となり200を返す。許可済みファイルに解決される場合も現行契約は404。入口で当該ホストの W&B に限定し、[元のパス](https://developers.cloudflare.com/ruleset-engine/rules-language/fields/reference/raw.http.request.uri.path/) と正規化後のパスが違う場合に [URL Rewrite](https://developers.cloudflare.com/rules/transform/url-rewrite/) で未許可の `/wb/invalid-path` に内部転送する案を検証する。元のパスにも正規化が入る可能性がある。承認後の検証先で同じコマンドの接続先を置き換え、404と他パスの無影響を実証できるまで切替を保留する。
-4. 既存 URL のまま仮設定を再読込し、転送・ヘッダー・404、九州WX の実通信、端末実機での表示を確認する。旧 PC 側を停止できる時間帯に、キャッシュのない別端末から同じ URL で全21点と計算を確認する。ホストの他パスも記録と比較する。
-5. 異常時は旧 PC と Compose の稼働、Tunnel の疎通を確認し、入口を記録した旧設定に戻す。Pages 更新だけを戻す場合は [Rollbacks](https://developers.cloudflare.com/pages/configuration/rollbacks/) で保持中の承認済み本番版を選ぶ。プレビュー版は対象外。既存 URL・仮設定・他パスを再確認し、復旧実証後に旧経路の廃止を別途判断する。
+`sr22.yuto24.com` の HTTPS/443 で元の URI が W&B の場合のみ、既存の2つの Transform Rules と完全一致の Worker Route を使う。
+
+1. 元のパスを URL Decode して `/wb` または `/wb/` 以下の場合、内部パスを `/wb/invalid-path`、クエリを空に書き換える。
+2. 同ホスト・同ポート・内部パスの要求について、`X-SR22-WB-URI` を `encode_base64(raw.http.request.uri, "p")` で**上書き**する。外部から渡された同名ヘッダーを採用しない。
+3. Worker Route `https://sr22.yuto24.com/wb/invalid-path` だけを `sr22-wb` に割り当てる。他のパスやホストにワイルドカードを追加しない。
+
+Worker は書き換え済みの完全一致 URL と元URIから、許可済みの具体的ファイル名だけを配信する。不正パス、開発ファイル、原本、偽装ヘッダーを拒否し、既存のキャッシュ・参照元・フレーム・MIME関連ヘッダーを維持する。公開 `workers.dev`・バージョンプレビュー・追加バインディングは使わない。上記の入口構成を前提とするため、Worker を別の経路で直接公開しない。
+
+### 承認後の更新
+
+自動デプロイは行わない。配布条件を確認し、承認された最新 main の SHA と同じ SHA の CI 成功を確認してから、既存の Free Worker を手動で更新する。
+
+1. 新しいクリーンな作業ツリーで承認 SHA をチェックアウトし、リモート main と一致していることを確認する。上記のビルド・試験を実施する。
+2. `npm run verify:worker` の成功を確認する。生成物以外をアップロードしない。既存の公開設定、アカウントの無料枠、現在稼働中の Worker version を記録する。
+3. 既存の許可された Wrangler 認証を使用し、次のコマンドで dry-run の内容を確認する。この工程で本番は変わらない。
+
+```sh
+SHA=$(git rev-parse HEAD)
+npx wrangler deploy --config worker-dist/wrangler.toml --dry-run
+npx wrangler versions upload --config worker-dist/wrangler.toml \
+  --tag "main-$(git rev-parse --short=10 HEAD)" --message "main $SHA"
+```
+
+4. アップロードした version ID と現在の稼働 version を照合し、最新 main に変化がないことを再確認する。アップロードだけでは配信が変わらない。承認済みの version を100%で反映する。
+
+```sh
+npx wrangler versions deploy APPROVED_VERSION_ID@100% \
+  --config worker-dist/wrangler.toml --yes
+```
+
+5. 既存URLで21点の GET/HEAD、ハッシュ、MIME、転送、対象外404/405、既存ヘッダー、他パスの応答を確認する。PC・iPad 相当で架空の3レグ、通常・逆RWY、全14空港図、設定の再読み込み、九州WX の成功・失敗を確認する。実通信を追加検証する場合は既存の取得先と承認済みのアクセス範囲を守る。実名簿や重量は試験に使わない。
+
+[Workers の制限](https://developers.cloudflare.com/workers/platform/limits/) に従い、Free アカウントの Workers/Pages Functions リクエストはアカウント合算1日10万件（UTC 0時更新）。画像・転送も要求数に含む。Worker サイズの現行上限と CPU 制限、他 Worker の使用量も公開前に確認する。超過を避ける目的で有料プランへの変更や制御の迂回は行わない。
+
+### 復旧
+
+公開内容だけを戻す必要がある場合、承認済みの直前 version ID を指定して 100% に戻し、既存URL・全公開ファイル・セキュリティヘッダー・他パス・端末内データの継続を確認する。Worker 由来の異常かを切り分け、元から存在するアプリの描画差を移行障害と扱わない。
+
+配信経路を戻す場合は、旧PCと Compose・Tunnel の稼働を確認してから、元URIを内部パスへ書き換えるルールを無効にし、専用 Worker Route を削除して、元URIヘッダーを上書きするルールを無効にする。旧設定を記録してから実施する。他サービスの設定や既存ルートは変更しない。旧経路の廃止は別途判断する。
 
 ## 根拠と差分
 
