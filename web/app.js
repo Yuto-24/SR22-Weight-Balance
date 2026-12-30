@@ -769,10 +769,10 @@ function wb(){
  <section class="main">${reportHead()}${loading()}</section>
  ${panel('Weight and Balance Chart',plot,'','chartPanel')}
  <details class="envelopeNote" id="limitReason"${$('#limitReason')?.open===false?'':' open'}>
- <summary>2つの限界線が一致しない理由</summary>
- <p><strong>なぜ点線は曲がる？</strong><br>図6-4（点線）の50 lb刻みのモーメント指数を直線で補間し、CG（in）＝指数 × 1,000 ÷ 重量（lb）で換算します。重量も変わるため、点線は曲がります。</p>
- <p><strong>なぜ実線と点線は一致しない？</strong><br>補間が不要な掲載重量のうち、前方限界の指数差が最大の3,450 lbでは、図2-1（実線）が491.68、図6-4（点線）が494です。差が生じる理由は飛行規程に明記されていません。</p>
- <p>離陸時の2,200〜3,600 lbで両図の共通範囲を判定します（外挿なし）。図2-1の後方限界は148.1 inです。機体別の適用規程・追補は未確認です。</p>
+ <summary>限界線の見方</summary>
+ <p><strong>実線と点線</strong><br>実線（図2-1）：重量と重心位置（CG）の限界。<br>点線（図6-4）：モーメント指数を重心位置に換算した限界。</p>
+ <p><strong>どちらを見る？</strong><br>離陸時（2,200〜3,600 lb）は、実線と点線の両方の内側（共通範囲）に収まっているかを判定します。</p>
+ <p><strong>なぜ点線の傾きが変わる？</strong><br>図6-4は直線上に並ばない離散データの集まりです。モーメント指数を CG（in）＝指数 × 1,000 ÷ 重量（lb）で換算するため、区間ごとに傾きが変わります。</p>
  </details>
  <details class="envelopeNote" id="calculationNote"${$('#calculationNote')?.open?' open':''}>
  <summary>包囲線と計算の内訳<span id="detailPhase"></span></summary>

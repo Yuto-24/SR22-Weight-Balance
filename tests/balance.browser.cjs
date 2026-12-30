@@ -33,13 +33,13 @@ test("takeoff explains both envelopes before an aircraft or load is selected", a
   await page.goto(base + "?view=takeoff");
   assert.equal(await field("code").inputValue(), "");
   const reason = page.locator("#limitReason");
-  assert.equal(await reason.locator("summary").innerText(), "2つの限界線が一致しない理由");
+  assert.equal(await reason.locator("summary").innerText(), "限界線の見方");
   assert.equal(await reason.locator("p").first().isVisible(), true);
   const text = await reason.innerText();
-  assert.match(text, /なぜ点線は曲がる？.*図6-4（点線）.*50 lb.*直線で補間.*指数 × 1,000 ÷ 重量.*点線は曲がります/s);
-  assert.match(text, /なぜ実線と点線は一致しない？.*補間が不要.*指数差が最大の3,450 lb.*図2-1（実線）.*491\.68.*図6-4（点線）.*494.*明記されていません/s);
-  assert.match(text, /離陸時の2,200〜3,600 lb.*共通範囲.*外挿なし.*148\.1 in.*未確認/s);
-  assert.doesNotMatch(text, /3,025 lb/);
+  assert.match(text, /実線（図2-1）.*重量と重心位置（CG）の限界.*点線（図6-4）.*モーメント指数を重心位置に換算した限界/s);
+  assert.match(text, /どちらを見る？.*離陸時（2,200〜3,600 lb）.*両方の内側（共通範囲）/s);
+  assert.match(text, /なぜ点線の傾きが変わる？.*直線上に並ばない離散データ.*指数 × 1,000 ÷ 重量.*区間ごとに傾きが変わります/s);
+  assert.doesNotMatch(text, /3,025 lb|3,450 lb|明記されていません|外挿なし|機体別の適用規程/);
   assert.equal(await reason.locator("p").count(), 3);
   assert.equal(await page.locator("#chart polygon.momentReference").isVisible(), true);
   assert.equal(await page.locator("#chart polygon:not(.momentReference)").isVisible(), true);
